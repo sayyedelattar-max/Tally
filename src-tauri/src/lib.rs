@@ -541,6 +541,54 @@ fn hq_play(
     hq.inner().play(&app, lib.inner(), proxy.inner(), items, index, options).map_err(|e| e.to_string())
 }
 
+const SUBS_KEY: &str = "opensubtitles-key";
+
+#[tauri::command]
+fn subs_key_set(key: String) -> std::result::Result<(), String> {
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        Keychain.delete(SUBS_KEY);
+        return Ok(());
+    }
+    Keychain.set(SUBS_KEY, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn subs_key_status() -> bool {
+    Keychain.get(SUBS_KEY).is_some_and(|k| !k.is_empty())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SubHitDto {
+    file_id: i64,
+    language: String,
+    release: String,
+    downloads: i64,
+    hearing_impaired: bool,
+}
+
+#[tauri::command]
+async fn subs_search(title: String, year: Option<i32>, kind: String, season: Option<u32>, episode: Option<u32>, languages: String) -> std::result::Result<Vec<SubHitDto>, String> {
+    blocking(move || {
+        let key = Keychain.get(SUBS_KEY).unwrap_or_default();
+        let hits = tally_core::subs::search(&key, &tally_core::subs::Query { title, year, kind, season, episode, languages })?;
+        Ok(hits.into_iter().map(|h| SubHitDto { file_id: h.file_id, language: h.language, release: h.release, downloads: h.downloads, hearing_impaired: h.hearing_impaired }).collect())
+    })
+    .await
+}
+
+/// Download (or reuse the cached copy of) one subtitle; returns where it is on this computer.
+#[tauri::command]
+async fn subs_download(app: tauri::AppHandle, file_id: i64) -> std::result::Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("subs");
+    blocking(move || {
+        let key = Keychain.get(SUBS_KEY).unwrap_or_default();
+        Ok(tally_core::subs::download(&key, file_id, &dir)?.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 #[tauri::command]
 fn hq_stop(hq: State<'_, Arc<hq::Hq>>) {
     hq.stop();
@@ -800,6 +848,10 @@ pub fn run() {
             hq_available,
             hq_play,
             hq_stop,
+            subs_key_set,
+            subs_key_status,
+            subs_search,
+            subs_download,
             title_rows,
             title_page,
             series_detail,

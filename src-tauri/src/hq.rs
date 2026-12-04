@@ -25,6 +25,9 @@ pub struct Item {
     pub alts: Vec<AltItem>,
     #[serde(default)]
     pub alt: usize,
+    /// Subtitle files (already downloaded) to add when this item starts.
+    #[serde(default)]
+    pub subs: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -124,7 +127,7 @@ impl Hq {
         for (key, msg) in [
             ("UP", "tally-up"), ("DOWN", "tally-down"), ("PGUP", "tally-prev"), ("PGDWN", "tally-next"),
             ("<", "tally-prev"), (">", "tally-next"), ("MBTN_BACK", "tally-prev"), ("MBTN_FORWARD", "tally-next"),
-            ("z", "tally-fit"), ("q", "tally-quality"), ("ESC", "tally-esc"),
+            ("z", "tally-fit"), ("q", "tally-quality"), ("r", "tally-reload"), ("ESC", "tally-esc"),
         ] {
             let _ = mpv.command(&["keybind", key, &format!("script-message {msg}")]);
         }
@@ -144,7 +147,17 @@ impl Hq {
             loop {
                 match session.mpv.wait(0.5) {
                     Event::Shutdown => break,
-                    Event::FileLoaded => session.state.lock().unwrap().retries = 0,
+                    Event::FileLoaded => {
+                        let subs = {
+                            let mut st = session.state.lock().unwrap();
+                            st.retries = 0;
+                            st.items[st.index].subs.clone()
+                        };
+                        // downloaded subtitles: the first one is shown, the rest stay selectable with C
+                        for (i, f) in subs.iter().enumerate() {
+                            let _ = session.mpv.command(&["sub-add", f, if i == 0 { "select" } else { "auto" }]);
+                        }
+                    }
                     Event::Message(m) => {
                         let Some(name) = m.first() else { continue };
                         let live = {
@@ -162,6 +175,12 @@ impl Hq {
                             }
                             ("tally-fit", _) => cycle_fit(&session),
                             ("tally-quality", _) => cycle_quality(&session, &lib, &proxy, &app, None),
+                            ("tally-reload", _) => {
+                                // start the same thing again (a dropped connection, a stuck picture)
+                                session.state.lock().unwrap().retries = 0;
+                                let _ = session.mpv.command(&["show-text", "Reloading…", "1500"]);
+                                let _ = load_current(&session, &lib, &proxy);
+                            }
                             ("tally-esc", _) => {
                                 if session.mpv.get("fullscreen").as_deref() == Some("yes") {
                                     let _ = session.mpv.set("fullscreen", "no");

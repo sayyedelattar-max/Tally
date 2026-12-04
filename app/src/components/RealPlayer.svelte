@@ -12,6 +12,15 @@
   let errDetail = $state('');
   let paused = $state(false);
   let muted = $state(false);
+  let vol = $state((() => { try { const v = parseFloat(localStorage.getItem('elara.vol') ?? '1'); return isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; } catch { return 1; } })());
+  $effect(() => { if (video) video.volume = vol; });
+  function setVol(v: number) {
+    vol = Math.min(1, Math.max(0, v));
+    if (video) video.muted = vol === 0 ? true : false;
+    try { localStorage.setItem('elara.vol', String(vol)); } catch {}
+  }
+  // start the current channel again (a dropped connection, a stuck picture)
+  function reload() { tsRetries = 0; start(cur); }
   let idle = $state(false);
   let full = $state(false);
   let idleTimer: ReturnType<typeof setTimeout>;
@@ -201,6 +210,9 @@
     else if ((k === 'ArrowUp' && !isVod) || k === 'PageUp') zap(-1);
     else if ((k === 'ArrowDown' && !isVod) || k === 'PageDown') zap(1);
     else if (k === 'm') mute();
+    else if (k === 'r') reload();
+    else if (k === '+' || k === '=' || (isVod && k === 'ArrowUp')) setVol(vol + 0.05);
+    else if (k === '-' || (isVod && k === 'ArrowDown')) setVol(vol - 0.05);
     else if (k === 'f') fullscreen();
     else if (k === 'z') cycleFit();
     else return;
@@ -208,7 +220,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} ononline={() => { if (status === 'error' || status === 'buffering') reload(); }} />
 <svelte:document onfullscreenchange={() => (full = !!document.fullscreenElement)} />
 
 <div class="rp" class:idle bind:this={root} role="dialog" aria-label={cur.name} tabindex="-1" onmousemove={wake} ondblclick={fullscreen} data-overlay>
@@ -267,7 +279,11 @@
     <button class="rb big" onclick={toggle} aria-label={paused ? t('player.play') : t('player.pause')}><Icon name={paused ? 'play' : 'pause'} size={26} filled /></button>
     <button class="rb" onclick={() => zap(1)} aria-label={t('player.nextCh')}><Icon name="next" size={22} /></button>
     <span class="sp"></span>
-    <button class="rb" onclick={mute} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={muted}><Icon name="volume" size={22} /></button>
+    {#if !isVod}<button class="rb" onclick={reload} aria-label={t('rp.reload')} title={t('rp.reload')}><Icon name="refresh" size={21} /></button>{/if}
+    <div class="vol">
+      <button class="rb" onclick={mute} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={muted}><Icon name={muted || vol === 0 ? 'volumeOff' : 'volume'} size={22} /></button>
+      <input class="vs" type="range" min="0" max="1" step="0.05" value={muted ? 0 : vol} aria-label={t('rp.volume')} style="--p:{(muted ? 0 : vol) * 100}%" oninput={(e) => setVol(+e.currentTarget.value)} />
+    </div>
     {#if alts.length > 1}
       <div class="qwrap">
         <button class="rb fitb" aria-haspopup="menu" aria-expanded={qOpen} onclick={() => (qOpen = !qOpen)} title={t('mrg.pick')}>{auto ? t('q.auto') : curAlt?.label}</button>
@@ -309,6 +325,11 @@
   .rb:hover { background: rgba(255, 255, 255, 0.16); }
   .rb.big { width: 58px; height: 58px; background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(12px); }
   .sp { flex: 1; }
+  .vol { display: flex; align-items: center; }
+  .vs { -webkit-appearance: none; appearance: none; width: 0; opacity: 0; height: 18px; background: transparent; cursor: pointer; transition: width 0.18s, opacity 0.18s; }
+  .vol:hover .vs, .vol:focus-within .vs { width: 90px; opacity: 1; margin-inline: 4px 10px; }
+  .vs::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
+  .vs::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4px; border-radius: 50%; background: #fff; }
   .bottom { flex-wrap: wrap; }
   .seekrow { flex: 1 0 100%; display: flex; align-items: center; gap: 12px; }
   .seekrow input { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; }

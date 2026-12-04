@@ -1,0 +1,6 @@
+target/
+*.db
+node_modules/
+app/dist/
+app/dist-single/
+.env

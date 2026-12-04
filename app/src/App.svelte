@@ -34,7 +34,7 @@
     return () => { clearTimeout(first); clearInterval(iv); };
   });
 
-  const sample = $derived(inApp && ['replay'].includes(ui.view));
+  const sample = $derived(false);
 
   $effect(() => {
     const el = document.documentElement;
@@ -78,7 +78,11 @@
       {:else if ui.view === 'live'}{#if inApp}<LiveReal />{:else}<Live />{/if}
       {:else if ui.view === 'guide'}<GuideReal />
       {:else if ui.view === 'movies' || ui.view === 'series'}{#if inApp}{#key ui.view}<TitlesReal kind={ui.view === 'movies' ? 'movie' : 'series'} />{/key}{:else}<Browse kind={ui.view === 'movies' ? 'movie' : 'series'} />{/if}
-      {:else if ui.view === 'replay'}<Replay />
+      {:else if ui.view === 'replay'}
+        {#if inApp}
+          <!-- catch-up needs a provider that archives programmes; until then say so plainly -->
+          <div class="nodata"><b>{t('replay.noData')}</b><span>{t('replay.noDataHint')}</span></div>
+        {:else}<Replay />{/if}
       {:else if ui.view === 'playlists'}{#if inApp}<PlaylistsReal />{:else}<Playlists />{/if}
       {:else}<Settings />{/if}
     </main>
@@ -100,4 +104,6 @@
     font-size: 12px;
     line-height: 1.5;
   }
+  .nodata { min-height: 50vh; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; color: var(--muted); }
+  .nodata b { font-size: 22px; color: var(--text); font-weight: 650; }
 </style>

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import SubtitlePicker from './SubtitlePicker.svelte';
+  import { subsOf } from '../lib/subs';
   import { ui, t } from '../lib/store.svelte';
   import { api, type Chan, type EpisodeItem, type SeriesInfo, type TitleItem } from '../lib/backend';
 
@@ -11,6 +13,8 @@
   let loading = $state(false);
   let error = $state('');
   let panel: HTMLElement | undefined = $state();
+  // which title the subtitle picker is open for (the movie, or one episode)
+  let subFor = $state<{ key: string; title: string; kind: 'movie' | 'episode'; season?: number; episode?: number } | null>(null);
 
   const seasons = $derived(info ? [...new Set(info.episodes.map((e) => e.season))] : []);
   const eps = $derived(info ? info.episodes.filter((e) => e.season === season) : []);
@@ -74,10 +78,17 @@
         </p>
         <p class="plot">{plot || t('vod.noPlot')}</p>
         {#if item.kind === 'movie'}
-          <button class="btn primary big" onclick={playMovie}><Icon name="play" size={18} filled /> {t('vod.play')}</button>
+          <div class="acts">
+            <button class="btn primary big" onclick={playMovie}><Icon name="play" size={18} filled /> {t('vod.play')}</button>
+            <button class="cc" onclick={() => (subFor = { key: `movie:${item.id}`, title: item.name, kind: 'movie' })}>{t('sub.title')}{#if subsOf(`movie:${item.id}`).length}<i>{subsOf(`movie:${item.id}`).length}</i>{/if}</button>
+          </div>
         {/if}
       </div>
     </div>
+
+    {#if subFor}
+      <SubtitlePicker title={subFor.title} year={item.year} kind={subFor.kind} season={subFor.season} episode={subFor.episode} vodKey={subFor.key} onclose={() => (subFor = null)} />
+    {/if}
 
     {#if item.kind === 'series'}
       {#if loading}<p class="muted" role="status">{t('vod.loading')}</p>
@@ -94,12 +105,13 @@
         {/if}
         <ol class="eps">
           {#each eps as e (e.id)}
-            <li>
+            <li class="epli">
               <button class="ep" onclick={() => playEpisode(e)}>
                 <span class="n mono">{e.number}</span>
                 <span class="tx"><b>{e.title || `${t('vod.episode')} ${e.number}`}</b>{#if e.duration}<span class="muted mono">{e.duration}</span>{/if}</span>
                 <Icon name="play" size={18} filled />
               </button>
+              <button class="cc sm" onclick={() => (subFor = { key: `episode:${e.id}`, title: item.name, kind: 'episode', season: e.season, episode: e.number })} aria-label={t('sub.title')} title={t('sub.title')}>CC{#if subsOf(`episode:${e.id}`).length}<i>{subsOf(`episode:${e.id}`).length}</i>{/if}</button>
             </li>
           {/each}
         </ol>
@@ -125,6 +137,14 @@
   .facts { display: flex; gap: 0; flex-wrap: wrap; margin: 0; font-size: 14px; color: var(--muted); }
   .facts span + span::before { content: '·'; margin-inline: 9px; opacity: 0.7; }
   .plot { margin: 0; line-height: 1.55; font-size: 15px; color: var(--text-2, var(--text)); max-width: 62ch; display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-block-start: 6px; }
+  .acts .big { margin: 0; }
+  .cc { height: 50px; padding-inline: 20px; border-radius: 999px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--text) 12%, transparent); display: inline-flex; align-items: center; gap: 8px; }
+  .cc:hover { background: color-mix(in srgb, var(--text) 20%, transparent); }
+  .cc i { font-style: normal; font-size: 11px; min-width: 18px; height: 18px; display: grid; place-items: center; border-radius: 9px; background: var(--text); color: var(--bg); }
+  .cc.sm { height: 34px; padding-inline: 12px; font-size: 12px; margin-inline-end: 8px; flex: none; }
+  .epli { display: flex; align-items: center; }
+  .epli .ep { flex: 1; min-width: 0; }
   .big { align-self: flex-start; height: 50px; padding-inline: 28px; display: inline-flex; align-items: center; gap: 9px; margin-block-start: 6px; border-radius: 999px; border: 0; font-size: 16px; font-weight: 650; background: var(--text); color: var(--bg); }
   .big:hover { opacity: 0.9; }
   .seasons { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px; border-radius: 999px; background: var(--surface-2); align-self: flex-start; }

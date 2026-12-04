@@ -11,7 +11,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p tally-core
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv2
+          cargo test -p tally-core
 
   app:
     runs-on: ubuntu-latest
@@ -46,6 +49,22 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Fetch libmpv (LGPL build) for the high-quality player
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dl = Join-Path $env:RUNNER_TEMP 'mpv'
+          $ex = Join-Path $env:RUNNER_TEMP 'mpvx'
+          New-Item -ItemType Directory -Force $dl, $ex | Out-Null
+          gh release download --repo zhongfly/mpv-winbuild --pattern 'mpv-dev-lgpl-x86_64-2*.7z' --dir $dl --clobber
+          $a = Get-ChildItem $dl -Filter *.7z | Select-Object -First 1
+          if ($a) {
+            7z e $a.FullName "-o$ex" libmpv-2.dll -r -y | Out-Null
+            if (Test-Path "$ex/libmpv-2.dll") { Copy-Item "$ex/libmpv-2.dll" src-tauri/resources/ ; Write-Host "libmpv bundled: $($a.Name)" }
+            else { Write-Warning "libmpv-2.dll not found inside $($a.Name)" }
+          } else { Write-Warning "no LGPL libmpv package found; the installer will use the built-in player only" }
+          exit 0
       - name: Build installer
         run: npm exec --prefix app -- tauri build
       - uses: actions/upload-artifact@v4

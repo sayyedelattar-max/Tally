@@ -8,6 +8,17 @@
   import type { Accent } from '../lib/types';
   import { view, saveView } from '../lib/view.svelte';
 
+  let subsHas = $state(false);
+  let subsKey = $state('');
+  let subsNote = $state('');
+  api.subsKeyStatus().then((v) => (subsHas = v)).catch(() => {});
+  async function saveSubsKey() {
+    try { await api.subsKeySet(subsKey); subsHas = true; subsKey = ''; subsNote = t('set.subsSaved'); } catch (e) { subsNote = String(e); }
+  }
+  async function clearSubsKey() {
+    try { await api.subsKeySet(''); subsHas = false; subsNote = t('set.subsGone'); } catch (e) { subsNote = String(e); }
+  }
+
   const pl = $derived(playlists.find((p) => p.id === ui.activePlaylist)!);
   const left = $derived(daysLeft(pl.expires));
   const real = $derived(inApp ? realActive() : null);
@@ -135,6 +146,18 @@
           <button class:on={ui.settings.subSize === s} onclick={() => (ui.settings.subSize = s)}>{t('set.size.' + s)}</button>
         {/each}
       </div>
+    </SettingRow>
+  </section>
+
+  <section>
+    <h2 class="display">{t('set.subsOnline')}</h2>
+    <SettingRow label={t('set.subsKey')} desc={t('set.subsKeyDesc')}>
+      <div class="keyrow">
+        <input type="password" autocomplete="off" spellcheck="false" placeholder={subsHas ? '••••••••••••' : t('set.subsKeyPh')} bind:value={subsKey} aria-label={t('set.subsKey')} />
+        <button class="btn" disabled={!subsKey.trim()} onclick={saveSubsKey}>{t('common.save')}</button>
+        {#if subsHas}<button class="btn" onclick={clearSubsKey}>{t('sub.remove')}</button>{/if}
+      </div>
+      {#if subsNote}<p class="note" role="status">{subsNote}</p>{/if}
     </SettingRow>
   </section>
 
@@ -292,4 +315,7 @@
     border-color: var(--text);
     background: var(--surface-3);
   }
+  .keyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .keyrow input { flex: 1; min-width: 180px; }
+  .note { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 </style>
