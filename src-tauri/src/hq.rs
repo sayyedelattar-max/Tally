@@ -59,6 +59,18 @@ pub struct Options {
     /// Seconds of video to keep ahead.
     pub buffer_secs: u32,
     pub fullscreen: bool,
+    /// `over` (drawn exactly over the app window, so it feels like one window) or `own`.
+    #[serde(default)]
+    pub window: String,
+    /// `small`, `medium` or `large`.
+    #[serde(default)]
+    pub sub_size: String,
+    /// `box` (soft dark box, like Apple TV) or `outline`.
+    #[serde(default)]
+    pub sub_style: String,
+    /// Where to draw the player when `window` is `over`: x, y, width, height in pixels.
+    #[serde(skip)]
+    pub geometry: Option<(i32, i32, u32, u32)>,
 }
 
 struct Session {
@@ -104,7 +116,17 @@ impl Hq {
     }
 
     /// Start (or continue) playing `items` from `index`.
-    pub fn play(self: &Arc<Self>, app: &AppHandle, lib: &Arc<Library>, proxy: &Proxy, items: Vec<Item>, index: usize, opts: Options) -> Result<()> {
+    pub fn play(self: &Arc<Self>, app: &AppHandle, lib: &Arc<Library>, proxy: &Proxy, items: Vec<Item>, index: usize, mut opts: Options) -> Result<()> {
+        if opts.window != "own" {
+            use tauri::Manager;
+            if let Some(w) = app.get_webview_window("main") {
+                if let (Ok(p), Ok(sz)) = (w.inner_position(), w.inner_size()) {
+                    if sz.width > 200 && sz.height > 200 {
+                        opts.geometry = Some((p.x, p.y, sz.width, sz.height));
+                    }
+                }
+            }
+        }
         if items.is_empty() {
             return Err(Error::Account("nothing to play".into()));
         }
@@ -144,7 +166,26 @@ impl Hq {
         std::thread::spawn(move || {
             let _ = load_current(&session, &lib, &proxy);
             let _ = app.emit("hq-index", index);
+            // If the computer cannot keep up, ease the picture filters live (never the decoding):
+            // watch dropped frames over short windows and lighten once after two bad ones in a row.
+            let (mut ticks, mut last_drops, mut bad, mut eased) = (0u32, 0i64, 0u32, opts.quality == "standard");
+            let drops = |m: &Mpv| -> i64 {
+                ["frame-drop-count", "vo-delayed-frame-count"].iter().filter_map(|p| m.get(p)?.parse::<i64>().ok()).sum()
+            };
             loop {
+                ticks += 1;
+                if ticks % 10 == 0 && !eased {
+                    let d = drops(&session.mpv);
+                    bad = if d - last_drops > 20 { bad + 1 } else { 0 };
+                    last_drops = d;
+                    if bad >= 2 {
+                        eased = true;
+                        for (k, v) in [("scale", "bilinear"), ("cscale", "bilinear"), ("dscale", "bilinear"), ("deband", "no"), ("interpolation", "no"), ("video-sync", "audio"), ("correct-downscaling", "no"), ("sigmoid-upscaling", "no")] {
+                            let _ = session.mpv.set(k, v);
+                        }
+                        let _ = session.mpv.command(&["show-text", "Smoothing playback…", "2000"]);
+                    }
+                }
                 match session.mpv.wait(0.5) {
                     Event::Shutdown => break,
                     Event::FileLoaded => {
@@ -335,7 +376,6 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
         ("idle", "yes".into()),
         ("keep-open", "no".into()),
         ("title", "Elara IPTV".into()),
-        ("autofit", "70%".into()),
         ("fullscreen", if o.fullscreen { "yes" } else { "no" }.into()),
         ("hwdec", "auto-safe".into()),
         ("volume-max", "130".into()),
@@ -352,13 +392,38 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
         // subtitles: Arabic first, then English; a second track can be shown together with the first
         ("sid", "auto".into()),
         ("slang", "ara,ar,eng,en".into()),
-        ("sub-font", "Segoe UI".into()),
-        ("sub-font-size", "44".into()),
-        ("sub-border-size", "2.4".into()),
-        ("sub-shadow-offset", "1".into()),
-        ("sub-pos", "94".into()),
         ("secondary-sub-visibility", "yes".into()),
+        ("sub-pos", "93".into()),
     ];
+    // captions in the Apple TV manner: a calm semi-bold face, white, on a soft dark box
+    let size = match o.sub_size.as_str() {
+        "small" => "34",
+        "large" => "50",
+        _ => "42",
+    };
+    opts.extend([("sub-font", "Segoe UI Semibold".into()), ("sub-font-size", size.into()), ("sub-bold", "no".into()), ("sub-color", "#FFFFFF".into())]);
+    if o.sub_style == "outline" {
+        opts.extend([("sub-border-size", "2.4".into()), ("sub-outline-size", "2.4".into()), ("sub-shadow-offset", "1".into())]);
+    } else {
+        opts.extend([
+            ("sub-border-style", "background-box".into()),
+            ("sub-back-color", "#B3000000".into()),
+            ("sub-outline-size", "4".into()),
+            ("sub-border-size", "4".into()),
+            ("sub-shadow-offset", "0".into()),
+            ("sub-outline-color", "#B3000000".into()),
+        ]);
+    }
+    match o.geometry {
+        // exactly over the app's own window, without a frame: the picture seems to replace the page
+        Some((x, y, w, h)) => opts.extend([
+            ("border", "no".into()),
+            ("hidpi-window-scale", "no".into()),
+            ("geometry", format!("{w}x{h}+{x}+{y}")),
+            ("window-dragging", "no".into()),
+        ]),
+        None => opts.push(("autofit", "70%".into())),
+    }
     match o.quality.as_str() {
         "standard" => {
             opts.push(("vo", "gpu".into()));
@@ -380,10 +445,10 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
             // high (default)
             opts.extend([
                 ("vo", "gpu-next".into()), ("gpu-api", "d3d11".into()),
-                ("scale", "ewa_lanczossharp".into()), ("cscale", "spline36".into()), ("dscale", "mitchell".into()),
-                ("correct-downscaling", "yes".into()), ("sigmoid-upscaling", "yes".into()),
-                ("deband", "yes".into()), ("dither-depth", "auto".into()),
-                ("video-sync", "display-resample".into()), ("interpolation", "yes".into()), ("tscale", "oversample".into()),
+                // sharp but light: smooth on ordinary laptops; the heavier filters live in "ultra"
+                ("scale", "spline36".into()), ("cscale", "spline36".into()), ("dscale", "mitchell".into()),
+                ("correct-downscaling", "yes".into()), ("dither-depth", "auto".into()),
+                ("video-sync", "audio".into()), ("interpolation", "no".into()),
             ]);
         }
     }

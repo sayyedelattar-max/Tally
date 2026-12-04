@@ -20,7 +20,7 @@
       await api.hqPlay(
         rp.list.map((c) => ({ name: c.name, liveId: c.vod ? null : c.id, vod: c.vod ?? null, alts: (c.alts ?? []).map((a) => ({ liveId: a.chan.id, label: a.label })), alt: Math.max(0, (c.alts ?? []).findIndex((a) => a.chan.id === c.id)), subs: c.vod ? subPaths(`${c.vod.kind}:${c.vod.id}`) : [] })),
         rp.index,
-        { quality: ui.settings.quality, bufferSecs: BUFFER_SECS[ui.settings.buffer] ?? 30, fullscreen: false },
+        { quality: ui.settings.quality, bufferSecs: BUFFER_SECS[ui.settings.buffer] ?? 30, fullscreen: false, window: ui.settings.hqWindow, subSize: ui.settings.subSize, subStyle: ui.settings.subStyle },
       );
       return true;
     } catch (e) {

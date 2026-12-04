@@ -4,6 +4,14 @@ import { dict } from './i18n';
 import { api, inApp, type Chan, type PlaylistInfo } from './backend';
 
 /** All UI state in one place. Mutate fields directly; components react to what they read. */
+// Settings are remembered between launches.
+function savedSettings(): Record<string, unknown> {
+  try { return JSON.parse(localStorage.getItem('elara.settings') ?? '{}'); } catch { return {}; }
+}
+export function saveSettings() {
+  try { localStorage.setItem('elara.settings', JSON.stringify($state.snapshot(ui.settings))); } catch {}
+}
+
 export const ui = $state({
   /** The channel being watched in the app, and the list it was picked from (for zapping). */
   rplay: null as null | { list: Chan[]; index: number },
@@ -21,7 +29,7 @@ export const ui = $state({
   multiFocus: 0,
   detail: null as string | null,
   hidden: { live: [] as string[], movies: [] as string[], series: [] as string[] },
-  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'auto', quality: 'high', subSize: 'medium', parental: false },
+  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'auto', quality: 'high', subSize: 'medium', subStyle: 'box', hqWindow: 'over', parental: false, ...savedSettings() },
   toast: '',
   activePlaylist: 1,
 });

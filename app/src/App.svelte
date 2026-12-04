@@ -15,9 +15,11 @@
   import TitlesReal from './views/TitlesReal.svelte';
   import Settings from './views/Settings.svelte';
   import { onMount } from 'svelte';
-  import { ui, t, toast, openSearch, loadRegistry } from './lib/store.svelte';
+  import { ui, t, toast, saveSettings, openSearch, loadRegistry } from './lib/store.svelte';
   import { inApp, api } from './lib/backend';
   import { move } from './lib/spatial';
+
+  $effect(() => { saveSettings(); });
 
   onMount(() => {
     loadRegistry().catch(() => {});

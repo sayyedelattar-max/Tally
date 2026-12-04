@@ -147,6 +147,20 @@
         {/each}
       </div>
     </SettingRow>
+    <SettingRow label={t('set.subStyle')} desc={t('set.subStyleDesc')}>
+      <div class="seg" role="group" aria-label={t('set.subStyle')}>
+        {#each ['box', 'outline'] as s}
+          <button class:on={ui.settings.subStyle === s} onclick={() => (ui.settings.subStyle = s)}>{t('set.subStyle.' + s)}</button>
+        {/each}
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.hqWindow')} desc={t('set.hqWindowDesc')}>
+      <div class="seg" role="group" aria-label={t('set.hqWindow')}>
+        {#each ['over', 'own'] as s}
+          <button class:on={ui.settings.hqWindow === s} onclick={() => (ui.settings.hqWindow = s)}>{t('set.hqWindow.' + s)}</button>
+        {/each}
+      </div>
+    </SettingRow>
   </section>
 
   <section>
