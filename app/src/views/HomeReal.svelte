@@ -217,7 +217,7 @@
   .cw { position: relative; flex: none; }
   .dots { position: absolute; top: 10px; inset-inline-end: 10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.15s; z-index: 3; }
   .cw:hover .dots, .dots:focus-visible { opacity: 1; }
-  :global(.pop) { position: fixed; z-index: 80; min-width: 210px; padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 88%, transparent); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--line, rgb(255 255 255 / 0.12)); box-shadow: 0 20px 44px -10px rgb(0 0 0 / 0.6); }
+  :global(.pop) { position: fixed; z-index: 80; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--glass-bg); backdrop-filter: var(--glass-blur); border: 1px solid var(--line, rgb(255 255 255 / 0.12)); box-shadow: 0 20px 44px -10px rgb(0 0 0 / 0.6); }
   :global(.pop button) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 9px; font-size: 14px; text-align: start; color: var(--text); }
   :global(.pop button:hover) { background: color-mix(in srgb, var(--text) 12%, transparent); }
 </style>

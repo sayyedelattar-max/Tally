@@ -14,6 +14,7 @@ export type PlaylistInfo = {
   activeConnections: number | null;
   channels: number;
   updatedAt: number;
+  kind?: 'xtream' | 'm3u';
 };
 export type Registry = { active: string | null; items: PlaylistInfo[] };
 export type Group = { name: string; count: number; hidden: boolean; family?: string | null };
@@ -39,6 +40,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 export const api = {
   playlists: () => call<Registry>('playlists_list'),
   save: (a: { id: string | null; name: string; host: string; user: string; pass: string | null }) => call<PlaylistInfo>('playlist_save', a),
+  saveM3u: (a: { id: string | null; name: string; link: string | null; text: string | null; epg: string | null }) => call<PlaylistInfo>('playlist_save_m3u', a),
   refresh: (id: string) => call<PlaylistInfo>('playlist_refresh', { id }),
   autoRefresh: (maxAgeSecs: number) => call<[number, number] | null>('playlist_auto_refresh', { maxAgeSecs }),
   remove: (id: string) => call<void>('playlist_remove', { id }),

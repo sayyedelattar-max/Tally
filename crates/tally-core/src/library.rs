@@ -34,6 +34,15 @@ pub struct PlaylistMeta {
     pub active_connections: Option<u32>,
     pub channels: i64,
     pub updated_at: i64,
+    /// `xtream` (a provider account) or `m3u` (a list from a link, a file or pasted text).
+    pub kind: String,
+}
+
+/// Where an M3U list comes from.
+pub enum M3uSource {
+    Url(String),
+    /// The text of the list (pasted, or read from a file the user picked); kept in the app folder.
+    Text(String),
 }
 
 pub struct Library {
@@ -49,7 +58,7 @@ fn meta_to_json(m: &PlaylistMeta) -> Value {
     json!({
         "id": m.id, "name": m.name, "host": m.host, "user": m.user, "status": m.status,
         "expires_at": m.expires_at, "trial": m.trial, "max_connections": m.max_connections,
-        "active_connections": m.active_connections, "channels": m.channels, "updated_at": m.updated_at,
+        "active_connections": m.active_connections, "channels": m.channels, "updated_at": m.updated_at, "kind": m.kind,
     })
 }
 
@@ -59,7 +68,7 @@ fn meta_from_json(v: &Value) -> Option<PlaylistMeta> {
         id: s("id")?,
         name: s("name").unwrap_or_default(),
         host: s("host")?,
-        user: s("user")?,
+        user: s("user").unwrap_or_default(),
         status: s("status").unwrap_or_default(),
         expires_at: v["expires_at"].as_i64(),
         trial: v["trial"].as_bool().unwrap_or(false),
@@ -67,6 +76,7 @@ fn meta_from_json(v: &Value) -> Option<PlaylistMeta> {
         active_connections: v["active_connections"].as_u64().map(|x| x as u32),
         channels: v["channels"].as_i64().unwrap_or(0),
         updated_at: v["updated_at"].as_i64().unwrap_or(0),
+        kind: s("kind").unwrap_or_else(|| "xtream".into()),
     })
 }
 
@@ -158,6 +168,7 @@ impl Library {
             active_connections: acct.active_connections,
             channels: n as i64,
             updated_at: now(),
+            kind: "xtream".into(),
         };
         match items.iter_mut().find(|m| m.id == id) {
             Some(slot) => *slot = meta.clone(),
@@ -172,6 +183,9 @@ impl Library {
     pub fn refresh(&self, id: &str) -> Result<PlaylistMeta> {
         let (_, items) = self.read()?;
         let m = items.iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
+        if m.kind == "m3u" {
+            return self.reload_m3u(m.clone());
+        }
         let meta = self.save(Some(id), &m.name.clone(), &m.host.clone(), &m.user.clone(), None)?;
         // Keep movies and series current too; a provider without them must not fail the refresh.
         if self.read()?.0.as_deref() == Some(id) {
@@ -200,6 +214,8 @@ impl Library {
         items.retain(|m| m.id != id);
         self.remove_db(id);
         self.secrets.delete(id);
+        self.secrets.delete(&format!("{id}:epg"));
+        let _ = std::fs::remove_file(self.list_path(id));
         let active = if active.as_deref() == Some(id) { items.first().map(|m| m.id.clone()) } else { active };
         self.write(&active, &items)
     }
@@ -212,12 +228,121 @@ impl Library {
         self.write(&Some(id.to_string()), &items)
     }
 
+    fn list_path(&self, id: &str) -> PathBuf {
+        self.dir.join(format!("playlist-{id}.m3u"))
+    }
+
+    fn active_meta(&self) -> Result<Option<PlaylistMeta>> {
+        let (active, items) = self.list()?;
+        Ok(active.and_then(|a| items.into_iter().find(|m| m.id == a)))
+    }
+
+    /// Add or change a playlist given as one pasted address. The long `get.php?username=…` links that
+    /// providers hand out become a normal Xtream account; anything else is read as an M3U list.
+    pub fn save_link(&self, id: Option<&str>, name: &str, link: &str, epg: Option<&str>) -> Result<PlaylistMeta> {
+        match crate::source::classify(link)? {
+            crate::source::Link::Xtream { host, user, pass } => self.save(id, name, &host, &user, Some(&pass)),
+            crate::source::Link::M3u(url) => self.save_m3u(id, name, Some(M3uSource::Url(url)), epg),
+        }
+    }
+
+    /// Add or change an M3U list. `src` = `None` keeps the saved source (editing the name or the guide);
+    /// `epg` = `None` keeps the saved guide link, `Some("")` removes it.
+    pub fn save_m3u(&self, id: Option<&str>, name: &str, src: Option<M3uSource>, epg: Option<&str>) -> Result<PlaylistMeta> {
+        let (active, mut items) = self.read()?;
+        let existing = id.and_then(|i| items.iter().find(|m| m.id == i)).cloned();
+        if id.is_some() && existing.is_none() {
+            return Err(Error::Account("that playlist no longer exists".into()));
+        }
+        if existing.is_none() && src.is_none() {
+            return Err(Error::Account("give a link, a file or the list text".into()));
+        }
+        let id = existing.as_ref().map(|m| m.id.clone()).unwrap_or_else(|| format!("{:x}", now() * 1000 + (items.len() as i64)));
+        std::fs::create_dir_all(&self.dir)?;
+        let (list, host) = match &src {
+            Some(M3uSource::Url(u)) => {
+                let u = u.trim().to_string();
+                (crate::source::read_m3u(crate::source::open(&u)?)?, crate::source::display(&u))
+            }
+            Some(M3uSource::Text(t)) => (crate::source::read_m3u(std::io::Cursor::new(t.as_bytes()))?, "local list".to_string()),
+            None => {
+                let m = existing.as_ref().unwrap();
+                (self.read_saved_m3u(&id)?, m.host.clone())
+            }
+        };
+        let mut store = Store::open(&self.db_path(&id))?;
+        let n = store.import_channels(list)?;
+        match &src {
+            Some(M3uSource::Url(u)) => {
+                self.secrets.set(&id, u.trim())?;
+                let _ = std::fs::remove_file(self.list_path(&id));
+            }
+            Some(M3uSource::Text(t)) => {
+                std::fs::write(self.list_path(&id), t)?;
+                self.secrets.set(&id, "file")?;
+            }
+            None => {}
+        }
+        match epg {
+            Some(e) if !e.trim().is_empty() => self.secrets.set(&format!("{id}:epg"), e.trim())?,
+            Some(_) => self.secrets.delete(&format!("{id}:epg")),
+            None => {}
+        }
+        let meta = PlaylistMeta {
+            id: id.clone(),
+            name: if name.trim().is_empty() { host.clone() } else { name.trim().to_string() },
+            host,
+            user: String::new(),
+            status: "M3U".into(),
+            expires_at: None,
+            trial: false,
+            max_connections: None,
+            active_connections: None,
+            channels: n as i64,
+            updated_at: now(),
+            kind: "m3u".into(),
+        };
+        match items.iter_mut().find(|m| m.id == id) {
+            Some(slot) => *slot = meta.clone(),
+            None => items.push(meta.clone()),
+        }
+        let active = active.or_else(|| Some(id));
+        self.write(&active, &items)?;
+        Ok(meta)
+    }
+
+    fn read_saved_m3u(&self, id: &str) -> Result<Vec<crate::Channel>> {
+        match self.secrets.get(id) {
+            Some(s) if s == "file" => crate::source::read_m3u(std::io::BufReader::new(std::fs::File::open(self.list_path(id))?)),
+            Some(u) => crate::source::read_m3u(crate::source::open(&u)?),
+            None => Err(Error::Account("the saved link is missing; edit the playlist and enter it again".into())),
+        }
+    }
+
+    fn reload_m3u(&self, m: PlaylistMeta) -> Result<PlaylistMeta> {
+        let list = self.read_saved_m3u(&m.id)?;
+        let mut store = Store::open(&self.db_path(&m.id))?;
+        let n = store.import_channels(list)?;
+        let (active, mut items) = self.read()?;
+        let mut meta = m;
+        meta.channels = n as i64;
+        meta.updated_at = now();
+        if let Some(slot) = items.iter_mut().find(|x| x.id == meta.id) {
+            *slot = meta.clone();
+        }
+        self.write(&active, &items)?;
+        Ok(meta)
+    }
+
     /// A client for the active playlist's server, built from the saved login.
     pub fn client(&self) -> Result<Option<XtreamClient>> {
         let (active, items) = self.read()?;
         let Some(m) = active.and_then(|a| items.into_iter().find(|m| m.id == a)).or_else(|| self.read().ok().and_then(|(_, i)| i.into_iter().next())) else {
             return Ok(None);
         };
+        if m.kind == "m3u" {
+            return Ok(None);
+        }
         let pass = self.secrets.get(&m.id).ok_or_else(|| Error::Account("the saved password is missing; edit the playlist and enter it again".into()))?;
         Ok(Some(XtreamClient::new(&m.host, &m.user, &pass)))
     }
@@ -230,6 +355,16 @@ impl Library {
 
     /// Download the programme guide and keep the part people look at: from 6 hours ago to 2 days ahead.
     pub fn sync_guide(&self) -> Result<usize> {
+        if let Some(m) = self.active_meta()?.filter(|m| m.kind == "m3u") {
+            // an M3U list has a guide only when the user gave an XMLTV link
+            let Some(link) = self.secrets.get(&format!("{}:epg", m.id)).filter(|l| !l.is_empty()) else { return Ok(0) };
+            let t = now();
+            let keep = crate::source::read_guide(crate::source::open(&link)?, t - 6 * 3600, t + 48 * 3600)?;
+            return match self.active_store()? {
+                Some(mut store) => store.import_programmes(keep),
+                None => Ok(0),
+            };
+        }
         let (Some(client), Some(mut store)) = (self.client()?, self.active_store()?) else { return Ok(0) };
         let t = now();
         let (from, to) = (t - 6 * 3600, t + 48 * 3600);
@@ -368,6 +503,40 @@ mod tests {
         lib.remove(&c.id).unwrap();
         assert_eq!(lib.list().unwrap().0.as_deref(), Some(a.id.as_str()));
         assert!(secrets.get(&c.id).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn m3u_from_text_and_from_a_link() {
+        let dir = tmp("m3u");
+        let secrets = Mem::default();
+        let lib = Library::new(&dir, Box::new(secrets.clone()));
+        let text = "#EXTM3U\n#EXTINF:-1 group-title=\"News\",Harbor News\nhttp://s/1.m3u8\n#EXTINF:-1 group-title=\"News\",Delta\nhttp://s/2.m3u8\n";
+        let a = lib.save_m3u(None, "Pasted", Some(M3uSource::Text(text.into())), None).unwrap();
+        assert_eq!((a.kind.as_str(), a.channels), ("m3u", 2));
+        assert!(lib.client().unwrap().is_none());
+        assert_eq!(lib.refresh(&a.id).unwrap().channels, 2);
+        // rename without touching the list
+        let b = lib.save_m3u(Some(&a.id), "Renamed", None, Some("")).unwrap();
+        assert_eq!((b.name.as_str(), b.channels), ("Renamed", 2));
+
+        // a link that serves a list
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for conn in l.incoming() {
+                let Ok(mut s) = conn else { break };
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let body = "#EXTM3U\n#EXTINF:-1,One\nhttp://s/1\n";
+                let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).as_bytes());
+            }
+        });
+        let c = lib.save_link(None, "Linked", &format!("http://127.0.0.1:{port}/list.m3u?token=SECRET"), None).unwrap();
+        assert_eq!((c.kind.as_str(), c.channels, c.host.as_str()), ("m3u", 1, "127.0.0.1/list.m3u"));
+        let index = std::fs::read_to_string(dir.join("playlists.json")).unwrap();
+        assert!(!index.contains("SECRET"));
+        assert!(secrets.get(&c.id).unwrap().contains("SECRET"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -67,14 +67,16 @@
       <div class="top">
         <div>
           <h2 class="display">{p.name}</h2>
-          <span class="mono muted ltr">Xtream Codes · {p.host.replace(/^https?:\/\//, '')}</span>
+          <span class="mono muted ltr">{p.kind === 'm3u' ? 'M3U' : 'Xtream Codes'} · {p.host.replace(/^https?:\/\//, '')}</span>
         </div>
         {#if isActive}<span class="pill act-pill">{t('pl.active')}</span>{/if}
       </div>
       <dl>
         <div><dt>{t('pl.status')}</dt><dd>{p.status}{p.trial ? ' · trial' : ''}</dd></div>
+        {#if p.kind !== 'm3u'}
         <div><dt>{t('top.expires')}</dt><dd class="mono ltr">{ex ? ex.date : '—'}{#if ex} · {ex.days} {t('top.days')}{/if}</dd></div>
         <div><dt>{t('pl.connections')}</dt><dd class="mono">{p.maxConnections ? `${p.activeConnections ?? 0} / ${p.maxConnections}` : '—'}</dd></div>
+        {/if}
         <div><dt>{t('pl.updated')}</dt><dd class="mono">{when(p.updatedAt)}</dd></div>
       </dl>
       <div class="counts mono"><span><b>{p.channels}</b> {t('real.channels')}</span><span class="ltr muted">{p.user}</span></div>

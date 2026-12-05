@@ -49,7 +49,7 @@
   .tabs { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); backdrop-filter: blur(20px); }
   .tab { padding: 8px 18px; border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background 0.15s, color 0.15s; }
   .tab:hover { color: var(--text); }
-  .tab.on { background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); font-weight: 600; }
+  .tab.on { background: color-mix(in srgb, var(--accent) 28%, var(--surface-3)); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
   .tab:focus-visible, .ico:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .tools { display: flex; align-items: center; gap: 4px; justify-self: end; }
   .clock { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline-end: 10px; font-variant-numeric: tabular-nums; }

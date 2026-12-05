@@ -3398,6 +3398,7 @@ name = "tally-core"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "libloading 0.8.9",
  "quick-xml",
  "rusqlite",

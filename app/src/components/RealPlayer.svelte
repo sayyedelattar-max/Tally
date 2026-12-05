@@ -423,7 +423,7 @@
   .who .muted { font-size: 13px; color: rgba(255, 255, 255, 0.62); }
   .rb { min-width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; color: #fff; opacity: 0.92; transition: background 0.15s, opacity 0.15s; }
   .rb:hover { background: rgba(255, 255, 255, 0.18); opacity: 1; }
-  .rb.on { background: rgba(255, 255, 255, 0.22); }
+  .rb.on { background: rgba(255, 255, 255, 0.22); color: var(--accent-on-dark); }
   .fitb { padding-inline: 14px; font-size: 13px; font-weight: 600; }
   .row { display: flex; align-items: center; gap: 4px; }
   .sp { flex: 1; }
@@ -434,11 +434,11 @@
   .vol { display: flex; align-items: center; }
   .vs { -webkit-appearance: none; appearance: none; width: 0; opacity: 0; height: 18px; background: transparent; cursor: pointer; transition: width 0.18s, opacity 0.18s; }
   .vol:hover .vs, .vol:focus-within .vs { width: 90px; opacity: 1; margin-inline: 4px 10px; }
-  .vs::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
+  .vs::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--accent-on-dark) var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
   .vs::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; }
   .seekrow { display: flex; align-items: center; gap: 14px; }
   .seekrow input { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; }
-  .seekrow input::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); transition: height 0.12s; }
+  .seekrow input::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--accent-on-dark) var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); transition: height 0.12s; }
   .seekrow input:hover::-webkit-slider-runnable-track { height: 7px; }
   .seekrow input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transform: scale(0); transition: transform 0.12s; }
   .seekrow input:hover::-webkit-slider-thumb, .seekrow input:focus-visible::-webkit-slider-thumb { transform: scale(1); }
@@ -449,7 +449,7 @@
   .qmenu h4 { margin: 6px 12px 6px; font-size: 13px; font-weight: 700; opacity: 0.7; }
   .qmenu > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 9px; color: #fff; font-size: 14px; text-align: start; }
   .qmenu > button:hover { background: rgba(255, 255, 255, 0.14); }
-  .qmenu > button.cur { font-weight: 650; }
+  .qmenu > button.cur { font-weight: 650; color: var(--accent-on-dark); }
   .qmenu .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .qmenu small { opacity: 0.6; font-size: 11px; white-space: nowrap; }
   .qmenu hr { border: 0; height: 1px; background: rgba(255, 255, 255, 0.14); margin: 6px 4px; width: 100%; }
@@ -458,7 +458,7 @@
   .chips span { flex: 1; font-size: 13px; opacity: 0.8; }
   .chips button { flex: 1; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); font-size: 13px; color: #fff; }
   .chips button:hover { background: rgba(255, 255, 255, 0.2); }
-  .chips button.cur { background: #fff; color: #111; font-weight: 650; }
+  .chips button.cur { background: var(--accent-on-dark); color: #0b0b0c; font-weight: 650; }
   .chips span + button { flex: 0 0 44px; }
   /* captions: calm semi-bold type on a soft dark box (or a clean outline), drag to move */
   .cap { position: absolute; inset-inline: 6%; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; cursor: grab; touch-action: none; user-select: none; --cs: 4.2vh; font-weight: 600; font-family: 'Segoe UI Semibold', 'SF Pro Text', system-ui, sans-serif; }

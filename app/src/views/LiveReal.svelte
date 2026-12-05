@@ -574,7 +574,7 @@
   .mv.sm { width: 30px; height: 36px; }
   .chk { flex: none; width: 26px; height: 26px; margin-inline: 6px; border: 2px solid var(--line-2); border-radius: 50%; display: grid; place-items: center; color: var(--on-accent); }
   .chk.on { background: var(--accent); border-color: var(--accent); }
-  .actbar { position: sticky; bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 16px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(18px); box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.6); z-index: 4; }
+  .actbar { position: sticky; bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--glass-bg); backdrop-filter: var(--glass-blur); box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.6); z-index: 4; }
   .actbar .sp { flex: 1; }
   .cnt { font-weight: 600; min-width: 120px; }
   .mwrap { position: relative; }

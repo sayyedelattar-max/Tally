@@ -14,6 +14,7 @@ pub mod model;
 pub mod mpv;
 pub mod norm;
 pub mod proxy;
+pub mod source;
 pub mod store;
 pub mod subs;
 pub mod quality;

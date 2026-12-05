@@ -18,7 +18,7 @@ export const ui = $state({
   real: { loaded: false, active: null as string | null, items: [] as PlaylistInfo[] },
   view: 'home' as View,
   lang: 'en' as Lang,
-  accent: 'mono' as Accent,
+  accent: ((): Accent => { try { return (localStorage.getItem('elara.accent') as Accent) || 'blue'; } catch { return 'blue'; } })(),
   searchOpen: false,
   playing: null as Playing | null,
   channelId: 201,
@@ -29,7 +29,7 @@ export const ui = $state({
   multiFocus: 0,
   detail: null as string | null,
   hidden: { live: [] as string[], movies: [] as string[], series: [] as string[] },
-  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'builtin', refreshHours: 6, quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 90, hqWindow: 'over', parental: false, ...savedSettings() },
+  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'builtin', theme: 'dark', glass: 'on', refreshHours: 6, quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 90, hqWindow: 'over', parental: false, ...savedSettings() },
 
   toast: '',
   activePlaylist: 1,

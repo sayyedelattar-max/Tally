@@ -123,7 +123,7 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.62); backdrop-filter: blur(14px); display: grid; place-items: center; padding: 16px; }
-  .sheet { position: relative; isolation: isolate; width: min(900px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 34px; display: flex; flex-direction: column; gap: 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+  .sheet { position: relative; isolation: isolate; width: min(900px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--glass-sheet); backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: 26px; padding: 34px; display: flex; flex-direction: column; gap: 26px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
   .sheet:focus-visible { outline: none; }
   /* the poster, blurred and darkened, as a soft backdrop (Apple TV style) */
   .bg { position: absolute; inset: 0 0 auto 0; height: 360px; z-index: -1; background-size: cover; background-position: center 20%; filter: blur(46px) saturate(1.2); opacity: 0.34; transform: scale(1.25); -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); }

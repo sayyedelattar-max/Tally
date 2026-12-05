@@ -53,10 +53,13 @@
   }
 
   const accents: { id: Accent; color: string }[] = [
-    { id: 'mono', color: '#f2f2ee' },
-    { id: 'teal', color: '#4fc3a8' },
-    { id: 'violet', color: '#b3a8ff' },
-    { id: 'amber', color: '#f2b13c' },
+    { id: 'blue', color: '#0a84ff' },
+    { id: 'teal', color: '#2fb59a' },
+    { id: 'green', color: '#30b455' },
+    { id: 'violet', color: '#8f7dff' },
+    { id: 'rose', color: '#f0517a' },
+    { id: 'amber', color: '#f2a31c' },
+    { id: 'mono', color: '#b9b9b4' },
   ];
 </script>
 
@@ -237,6 +240,16 @@
       <div class="seg" role="group" aria-label={t('set.language')}>
         <button class:on={ui.lang === 'en'} onclick={() => (ui.lang = 'en')}>English</button>
         <button class:on={ui.lang === 'ar'} onclick={() => (ui.lang = 'ar')}>العربية</button>
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.theme')} desc={t('set.themeDesc')}>
+      <div class="seg" role="group" aria-label={t('set.theme')}>
+        {#each ['dark', 'light', 'auto'] as m}<button class:on={ui.settings.theme === m} onclick={() => (ui.settings.theme = m)}>{t('theme.' + m)}</button>{/each}
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.glass')} desc={t('set.glassDesc')}>
+      <div class="seg" role="group" aria-label={t('set.glass')}>
+        {#each ['on', 'off'] as m}<button class:on={ui.settings.glass === m} onclick={() => (ui.settings.glass = m)}>{t('glass.' + m)}</button>{/each}
       </div>
     </SettingRow>
     <SettingRow label={t('set.accent')} desc={t('set.accentDesc')}>

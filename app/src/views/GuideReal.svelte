@@ -266,7 +266,7 @@
   .nowline { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--live); z-index: 1; pointer-events: none; opacity: 0.85; }
   .moreb { display: grid; place-items: center; margin: 16px 0; }
 
-  .card { position: fixed; inset-inline-end: 28px; bottom: 28px; width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 20px; border-radius: 20px; background: color-mix(in srgb, var(--surface-2) 92%, transparent); backdrop-filter: blur(20px); border: 1px solid var(--line-2); box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.7); z-index: 20; }
+  .card { position: fixed; inset-inline-end: 28px; bottom: 28px; width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 20px; border-radius: 20px; background: var(--glass-bg); backdrop-filter: var(--glass-blur); border: 1px solid var(--line-2); box-shadow: 0 24px 60px -12px rgb(0 0 0 / 0.7); z-index: 20; }
   .card h3 { font-size: 22px; line-height: 1.15; }
   .card .desc { font-size: 14px; max-height: 120px; overflow-y: auto; line-height: 1.5; }
   .card .x { position: absolute; inset-inline-end: 10px; top: 10px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }

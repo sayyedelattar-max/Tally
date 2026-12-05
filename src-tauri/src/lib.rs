@@ -51,6 +51,7 @@ struct PlaylistDto {
     active_connections: Option<u32>,
     channels: i64,
     updated_at: i64,
+    kind: String,
 }
 
 impl From<PlaylistMeta> for PlaylistDto {
@@ -67,6 +68,7 @@ impl From<PlaylistMeta> for PlaylistDto {
             active_connections: m.active_connections,
             channels: m.channels,
             updated_at: m.updated_at,
+            kind: m.kind,
         }
     }
 }
@@ -145,6 +147,32 @@ async fn playlist_save(
 ) -> std::result::Result<PlaylistDto, String> {
     let lib = lib.inner().clone();
     blocking(move || Ok(lib.save(id.as_deref(), &name, &host, &user, pass.as_deref())?.into())).await
+}
+
+/// Add (`id` empty) or edit a playlist that is not an Xtream login: a pasted address, a file or pasted text.
+/// A long Xtream address (`…get.php?username=…&password=…`) is turned into an Xtream account.
+/// Leave `link` and `text` empty when only the name or the guide link changes.
+#[tauri::command]
+async fn playlist_save_m3u(
+    lib: Lib<'_>,
+    id: Option<String>,
+    name: String,
+    link: Option<String>,
+    text: Option<String>,
+    epg: Option<String>,
+) -> std::result::Result<PlaylistDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || {
+        let link = link.filter(|l| !l.trim().is_empty());
+        let text = text.filter(|t| !t.trim().is_empty());
+        let m = match (link, text) {
+            (Some(l), _) => lib.save_link(id.as_deref(), &name, &l, epg.as_deref())?,
+            (None, Some(t)) => lib.save_m3u(id.as_deref(), &name, Some(tally_core::library::M3uSource::Text(t)), epg.as_deref())?,
+            (None, None) => lib.save_m3u(id.as_deref(), &name, None, epg.as_deref())?,
+        };
+        Ok(m.into())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -865,6 +893,7 @@ pub fn run() {
             home_data,
             playlists_list,
             playlist_save,
+            playlist_save_m3u,
             playlist_refresh,
             playlist_auto_refresh,
             playlist_remove,

@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'ar';
 export type View = 'home' | 'live' | 'guide' | 'movies' | 'series' | 'replay' | 'playlists' | 'settings';
-export type Accent = 'mono' | 'teal' | 'violet' | 'amber';
+export type Accent = 'mono' | 'blue' | 'teal' | 'green' | 'violet' | 'rose' | 'amber';
 
 /** Programme times are minutes relative to "now" (negative = already aired). */
 export interface Prog {

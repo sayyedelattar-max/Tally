@@ -14,6 +14,10 @@
   --muted: #9aa1a9;
   --accent: #f4f4f0;
   --on-accent: #0e0f11;
+  --accent-on-dark: #f4f4f0;
+  --glass-bg: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  --glass-sheet: color-mix(in srgb, var(--surface) 84%, transparent);
+  --glass-blur: blur(26px) saturate(1.5);
   --live: #ef5b5b;
   --radius: 14px;
   --rail: 96px;
@@ -22,9 +26,22 @@
   --font-mono: var(--font-ui);
   color-scheme: dark;
 }
-[data-accent='teal'] { --accent: #4fc3a8; --on-accent: #06130f; }
-[data-accent='violet'] { --accent: #b3a8ff; --on-accent: #120d2b; }
-[data-accent='amber'] { --accent: #f2b13c; --on-accent: #1a1204; }
+/* light theme (the default look stays dark) */
+:root[data-theme='light'] {
+  --bg: #f4f4f6; --surface: #ffffff; --surface-2: #f0f0f3; --surface-3: #e4e4e9;
+  --line: #e3e3e8; --line-2: #cdcdd4; --text: #1d1d1f; --muted: #6a6a72; --live: #e0383e;
+  --accent: #1d1d1f; --on-accent: #ffffff; color-scheme: light;
+}
+/* accent colours: used for the primary button, the selected tab and chip, progress and focus */
+:root[data-accent='blue'] { --accent: #0a84ff; --on-accent: #ffffff; --accent-on-dark: #3d9bff; }
+:root[data-accent='teal'] { --accent: #2fb59a; --on-accent: #04120e; --accent-on-dark: #4fc3a8; }
+:root[data-accent='green'] { --accent: #30b455; --on-accent: #03130a; --accent-on-dark: #43c566; }
+:root[data-accent='violet'] { --accent: #8f7dff; --on-accent: #ffffff; --accent-on-dark: #a99bff; }
+:root[data-accent='rose'] { --accent: #f0517a; --on-accent: #ffffff; --accent-on-dark: #f56b90; }
+:root[data-accent='amber'] { --accent: #f2a31c; --on-accent: #1a1204; --accent-on-dark: #f2b13c; }
+:root[data-theme='light'][data-accent='mono'] { --accent: #1d1d1f; --on-accent: #ffffff; }
+/* "Solid": no see-through panels (kinder to weak TV boxes) */
+:root[data-glass='off'] { --glass-bg: var(--surface-2); --glass-sheet: var(--surface); --glass-blur: none; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #app { height: 100%; }
@@ -70,10 +87,10 @@ input, select { font: inherit; color: inherit; }
 .btn:hover { background: color-mix(in srgb, var(--text) 17%, transparent); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.4; pointer-events: none; }
-.btn.primary { background: var(--text); color: var(--bg); }
-.btn.primary:hover { background: var(--text); filter: brightness(0.92); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent); filter: brightness(0.92); }
 .btn.square { width: 42px; padding: 0; }
-.btn.on { background: color-mix(in srgb, var(--text) 24%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 55%, transparent); }
+.btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
 .btn.danger:hover { background: color-mix(in srgb, var(--live) 25%, transparent); color: var(--live); }
 
 .chip {
@@ -82,12 +99,12 @@ input, select { font: inherit; color: inherit; }
   transition: background 0.15s, color 0.15s;
 }
 .chip:hover { color: var(--text); background: color-mix(in srgb, var(--text) 14%, transparent); }
-.chip.on { background: var(--text); color: var(--bg); font-weight: 600; }
+.chip.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 4px 8px; margin-inline: -4px; }
 
 .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .seg button { min-height: 36px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 500; font-size: 14px; transition: background 0.15s, color 0.15s; }
-.seg button.on { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); font-weight: 600; }
+.seg button.on { background: color-mix(in srgb, var(--accent) 26%, var(--surface-3)); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent); }
 .seg button:hover:not(.on) { color: var(--text); }
 
 .field {
@@ -97,7 +114,7 @@ input, select { font: inherit; color: inherit; }
 }
 .field input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); }
 .field input::placeholder { color: var(--muted); }
-.field:focus-within { background: color-mix(in srgb, var(--text) 13%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 45%, transparent); }
+.field:focus-within { background: color-mix(in srgb, var(--text) 13%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent); }
 .field input:focus-visible { outline: none; }
 
 .tag { font-size: 12px; font-weight: 600; }
@@ -115,7 +132,7 @@ input, select { font: inherit; color: inherit; }
 .card .cap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .card .cap b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .cap span { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .frame .bar { position: absolute; inset-inline: 0; bottom: 0; border-radius: 0; color: var(--text); }
+.card .frame .bar { position: absolute; inset-inline: 0; bottom: 0; border-radius: 0; color: var(--accent); }
 
 .row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 36px 0 14px; }
 .row-head h2 { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -0.01em; }

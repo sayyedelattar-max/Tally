@@ -40,6 +40,13 @@
     el.lang = ui.lang;
     el.dir = ui.lang === 'ar' ? 'rtl' : 'ltr';
     el.dataset.accent = ui.accent;
+    el.dataset.glass = ui.settings.glass === 'off' ? 'off' : 'on';
+    try { localStorage.setItem('elara.accent', ui.accent); } catch {}
+    const mq = matchMedia('(prefers-color-scheme: light)');
+    const apply = () => (el.dataset.theme = ui.settings.theme === 'auto' ? (mq.matches ? 'light' : 'dark') : ui.settings.theme === 'light' ? 'light' : 'dark');
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
   });
 
   const typing = (e: Event) => {
