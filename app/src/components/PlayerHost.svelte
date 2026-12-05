@@ -31,7 +31,7 @@
 
   onMount(() => {
     (async () => {
-      const want = ui.settings.engine !== 'builtin';
+      const want = ui.settings.engine === 'hq';
       if (want && (await api.hqAvailable().catch(() => false))) {
         off = await onHq({
           closed: () => { ui.rplay = null; },

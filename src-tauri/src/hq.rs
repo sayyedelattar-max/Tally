@@ -52,7 +52,7 @@ pub struct VodRef {
 }
 
 fn default_sub_pos() -> u32 {
-    93
+    90
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -174,7 +174,9 @@ impl Hq {
         let session = Arc::new(Session { mpv: mpv.clone(), state: Mutex::new(State { items, index, retries: 0, fit: 0 }) });
         *self.session.lock().unwrap() = Some(session.clone());
         let (me, app, lib, proxy) = (self.clone(), app.clone(), lib.clone(), proxy.clone());
+        let ui_found = opts.ui_dir.is_some();
         std::thread::spawn(move || {
+            let mut told = false;
             let _ = load_current(&session, &lib, &proxy);
             let _ = app.emit("hq-index", index);
             // If the computer cannot keep up, ease the picture filters live (never the decoding):
@@ -200,6 +202,10 @@ impl Hq {
                 match session.mpv.wait(0.5) {
                     Event::Shutdown => break,
                     Event::FileLoaded => {
+                        if !ui_found && !told {
+                            told = true;
+                            let _ = session.mpv.command(&["show-text", "Classic controls (the new control layer was not found)", "4000"]);
+                        }
                         let subs = {
                             let mut st = session.state.lock().unwrap();
                             st.retries = 0;
@@ -234,7 +240,7 @@ impl Hq {
                                 let _ = load_current(&session, &lib, &proxy);
                             }
                             ("tally-subup", _) | ("tally-subdown", _) => {
-                                let cur: f64 = session.mpv.get("sub-pos").and_then(|v| v.parse().ok()).unwrap_or(93.0);
+                                let cur: f64 = session.mpv.get("sub-pos").and_then(|v| v.parse().ok()).unwrap_or(90.0);
                                 let d = if name == "tally-subup" { -2.0 } else { 2.0 };
                                 let v = (cur + d).clamp(0.0, 100.0).round() as u32;
                                 let _ = session.mpv.set("sub-pos", &v.to_string());

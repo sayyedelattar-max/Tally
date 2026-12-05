@@ -589,6 +589,26 @@ async fn subs_download(app: tauri::AppHandle, file_id: i64) -> std::result::Resu
     .await
 }
 
+/// Read a downloaded subtitle file (only from the app's own subtitle folder) so the built-in player can show it.
+#[tauri::command]
+async fn subs_read(app: tauri::AppHandle, path: String) -> std::result::Result<String, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("subs");
+    blocking(move || {
+        let dir = std::fs::canonicalize(&dir)?;
+        let file = std::fs::canonicalize(&path)?;
+        if !file.starts_with(&dir) {
+            return Err(Error::Account("not a subtitle file of this app".into()));
+        }
+        let bytes = std::fs::read(&file)?;
+        if bytes.len() > 4_000_000 {
+            return Err(Error::Account("subtitle file is too large".into()));
+        }
+        let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&bytes);
+        Ok(String::from_utf8_lossy(bytes).into_owned())
+    })
+    .await
+}
+
 #[tauri::command]
 fn hq_stop(hq: State<'_, Arc<hq::Hq>>) {
     hq.stop();
@@ -852,6 +872,7 @@ pub fn run() {
             subs_key_status,
             subs_search,
             subs_download,
+            subs_read,
             title_rows,
             title_page,
             series_detail,

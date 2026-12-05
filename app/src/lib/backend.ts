@@ -57,6 +57,7 @@ export const api = {
     call<void>('hq_play', { items, index, options }),
   hqStop: () => call<void>('hq_stop'),
   subsKeySet: (key: string) => call<void>('subs_key_set', { key }),
+  subsRead: (path: string) => call<string>('subs_read', { path }),
   subsKeyStatus: () => call<boolean>('subs_key_status'),
   subsSearch: (a: { title: string; year: number | null; kind: string; season: number | null; episode: number | null; languages: string }) => call<SubHit[]>('subs_search', a),
   subsDownload: (fileId: number) => call<string>('subs_download', { fileId }),

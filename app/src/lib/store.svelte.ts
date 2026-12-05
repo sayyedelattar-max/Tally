@@ -29,10 +29,13 @@ export const ui = $state({
   multiFocus: 0,
   detail: null as string | null,
   hidden: { live: [] as string[], movies: [] as string[], series: [] as string[] },
-  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'auto', quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 93, hqWindow: 'over', parental: false, ...savedSettings() },
+  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'builtin', quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 90, hqWindow: 'over', parental: false, ...savedSettings() },
+
   toast: '',
   activePlaylist: 1,
 });
+
+if ((ui.settings.engine as string) === 'auto') ui.settings.engine = 'builtin';
 
 export function t(key: string): string {
   return dict[ui.lang][key] ?? dict.en[key] ?? key;

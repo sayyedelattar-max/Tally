@@ -120,7 +120,7 @@
     {#if inApp}
       <SettingRow label={t('set.engine')} desc={t('set.engineDesc')}>
         <div class="seg" role="group" aria-label={t('set.engine')}>
-          {#each ['auto', 'hq', 'builtin'] as e}
+          {#each ['builtin', 'hq'] as e}
             <button class:on={ui.settings.engine === e} onclick={() => (ui.settings.engine = e)}>{t('set.engine.' + e)}</button>
           {/each}
         </div>

@@ -4,6 +4,8 @@
   import { ui, t } from '../lib/store.svelte';
   import { api, type Alt, type Chan } from '../lib/backend';
   import { qSet, autoGet, autoSet } from '../lib/quality';
+  import { parseCues, cueAt, type Cue } from '../lib/captions';
+  import { subsOf } from '../lib/subs';
 
   let video: HTMLVideoElement | undefined = $state();
   let root: HTMLElement | undefined = $state();
@@ -49,6 +51,51 @@
   const curAlt = $derived(alts[altIdx]);
   let auto = $state(true);
   let qOpen = $state(false);
+  let sOpen = $state(false);
+
+  // ---- subtitles (movies and episodes): downloaded files are read and drawn by the app itself, so two languages can show together
+  type Track = { id: number; label: string; cues: Cue[] };
+  let tracks = $state<Track[]>([]);
+  let subsOn = $state<number[]>([]);
+  let subDelay = $state(0);
+  let showSample = $state(false);
+  let sampleTimer: ReturnType<typeof setTimeout>;
+  $effect(() => {
+    const c = cur;
+    tracks = [];
+    subsOn = [];
+    subDelay = 0;
+    if (!c?.vod) return;
+    let dead = false;
+    (async () => {
+      const got: Track[] = [];
+      for (const sb of subsOf(`${c.vod!.kind}:${c.vod!.id}`)) {
+        try { got.push({ id: sb.fileId, label: `${sb.lang.toUpperCase()} · ${sb.release}`, cues: parseCues(await api.subsRead(sb.path)) }); } catch {}
+      }
+      if (dead) return;
+      tracks = got.filter((x) => x.cues.length);
+      subsOn = tracks.slice(0, 2).map((x) => x.id);
+    })();
+    return () => { dead = true; };
+  });
+  const lines = $derived(subsOn.map((id) => { const k = tracks.find((x) => x.id === id); return k ? cueAt(k.cues, time - subDelay) : ''; }).filter(Boolean));
+  function toggleTrack(id: number) { subsOn = subsOn.includes(id) ? subsOn.filter((x) => x !== id) : [...subsOn, id]; }
+  function nudgePos(d: number) {
+    ui.settings.subPos = Math.min(100, Math.max(40, Math.round(ui.settings.subPos + d)));
+    showSample = true;
+    clearTimeout(sampleTimer);
+    sampleTimer = setTimeout(() => (showSample = false), 1800);
+  }
+  function dragCap(e: PointerEvent) {
+    const r = root!.getBoundingClientRect();
+    const move = (m: PointerEvent) => { ui.settings.subPos = Math.min(100, Math.max(40, Math.round(((m.clientY - r.top) / r.height) * 100) + 2)); };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); showSample = false; };
+    showSample = true;
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    e.preventDefault();
+  }
+  const openMenu = (m: 'q' | 's') => { qOpen = m === 'q' ? !qOpen : false; sOpen = m === 's' ? !sOpen : false; };
   let stalled: ReturnType<typeof setTimeout> | undefined;
   $effect(() => { auto = cur?.mkey ? autoGet(cur.mkey) : false; });
 
@@ -202,7 +249,7 @@
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key;
     if (k === 'Escape') {
-      if (qOpen) qOpen = false;
+      if (qOpen || sOpen) { qOpen = false; sOpen = false; }
       else if (!document.fullscreenElement) close();
     } else if (k === ' ' || k === 'k') toggle();
     else if (isVod && k === 'ArrowLeft') seek(-10);
@@ -214,6 +261,11 @@
     else if (k === '+' || k === '=' || (isVod && k === 'ArrowUp')) setVol(vol + 0.05);
     else if (k === '-' || (isVod && k === 'ArrowDown')) setVol(vol - 0.05);
     else if (k === 'f') fullscreen();
+    else if (isVod && k === 'c') subsOn = subsOn.length ? [] : tracks.slice(0, 2).map((x) => x.id);
+    else if (isVod && k === 'w') nudgePos(-2);
+    else if (isVod && k === 's') nudgePos(2);
+    else if (isVod && k === 'x') subDelay = Math.round((subDelay - 0.1) * 10) / 10;
+    else if (isVod && k === 'X') subDelay = Math.round((subDelay + 0.1) * 10) / 10;
     else if (k === 'z') cycleFit();
     else return;
     e.preventDefault();
@@ -223,7 +275,7 @@
 <svelte:window onkeydown={onkey} ononline={() => { if (status === 'error' || status === 'buffering') reload(); }} />
 <svelte:document onfullscreenchange={() => (full = !!document.fullscreenElement)} />
 
-<div class="rp" class:idle bind:this={root} role="dialog" aria-label={cur.name} tabindex="-1" onmousemove={wake} ondblclick={fullscreen} data-overlay>
+<div class="rp" class:idle bind:this={root} role="dialog" aria-label={cur.name} tabindex="-1" onmousemove={wake} onclick={() => { if (qOpen || sOpen) { qOpen = false; sOpen = false; } }} onkeydown={() => {}} ondblclick={fullscreen} data-overlay>
   <!-- svelte-ignore a11y_media_has_caption -->
   <video
     style:object-fit={fit}
@@ -241,13 +293,26 @@
     onerror={() => { if (isVod) fail(video?.error?.code === 4 ? 'codec: this file uses a format the built-in player cannot decode' : `media: error ${video?.error?.code ?? ''}`); }}
   ></video>
 
+  {#if lines.length || showSample}
+    <div class="cap {ui.settings.subStyle} {ui.settings.subSize}" style:bottom="{100 - ui.settings.subPos}%" onpointerdown={dragCap} role="presentation" title={t('rp.dragCaption')}>
+      {#each lines.length ? lines : [t('rp.sampleCaption')] as l}<p dir="auto">{l}</p>{/each}
+    </div>
+  {/if}
+
+  {#snippet skip(d: number)}
+    <svg viewBox="0 0 48 48" width="46" height="46" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d={d < 0 ? 'M24 10a15 15 0 1 1-14.4 10.8' : 'M24 10a15 15 0 1 0 14.4 10.8'} />
+      <path d={d < 0 ? 'M25 3.5L18 10l7 6.5' : 'M23 3.5L30 10l-7 6.5'} />
+      <text x="24" y="30" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor" stroke="none">10</text>
+    </svg>
+  {/snippet}
+
   <div class="top">
     <button class="rb" onclick={close} aria-label={t('common.back')}><Icon name="back" size={22} /></button>
     <div class="who">
-      <span class="mono">{cur.number ?? ''}</span>
+      {#if !isVod}<span class="mono">{cur.number ?? ''}</span>{/if}
       <b>{cur.name}</b>
       <span class="muted">{cur.group}</span>
-      {#if curAlt}<span class="qnow">{auto ? t('q.auto') + ' · ' : ''}{curAlt.label}</span>{/if}
     </div>
   </div>
 
@@ -265,78 +330,143 @@
         {#if rp.list.length > 1}<button class="btn" onclick={() => zap(1)}>{t('player.nextCh')}</button>{/if}
       </div>
     </div>
+  {:else if isVod}
+    <div class="centre" dir="ltr">
+      <button class="cb" onclick={() => seek(-10)} aria-label={t('player.replay')}>{@render skip(-1)}</button>
+      <button class="cb big" onclick={toggle} aria-label={paused ? t('player.play') : t('player.pause')}><svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor" aria-hidden="true">{#if paused}<path d="M8 4.8v14.4a.8.8 0 0 0 1.2.7l12-7.2a.8.8 0 0 0 0-1.4l-12-7.2A.8.8 0 0 0 8 4.8z"/>{:else}<rect x="5.5" y="4" width="4.6" height="16" rx="1.4"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.4"/>{/if}</svg></button>
+      <button class="cb" onclick={() => seek(10)} aria-label={t('player.forward')}>{@render skip(1)}</button>
+    </div>
   {/if}
 
   <div class="bottom">
     {#if isVod && dur > 0}
-      <div class="seekrow">
-        <span class="mono tm">{clock(time)}</span>
+      <div class="seekrow" dir="ltr">
+        <span class="tm">{clock(time)}</span>
         <input type="range" min="0" max={dur} step="1" value={time} style="--p:{dur ? Math.min(100, (time / dur) * 100) : 0}%" aria-label={t('player.seek')} oninput={(e) => { if (video) video.currentTime = +e.currentTarget.value; }} />
-        <span class="mono tm">{clock(dur)}</span>
+        <span class="tm">-{clock(Math.max(0, dur - time))}</span>
       </div>
     {/if}
-    <button class="rb" onclick={() => zap(-1)} aria-label={t('player.prevCh')}><Icon name="prev" size={22} /></button>
-    <button class="rb big" onclick={toggle} aria-label={paused ? t('player.play') : t('player.pause')}><Icon name={paused ? 'play' : 'pause'} size={26} filled /></button>
-    <button class="rb" onclick={() => zap(1)} aria-label={t('player.nextCh')}><Icon name="next" size={22} /></button>
-    <span class="sp"></span>
-    {#if !isVod}<button class="rb" onclick={reload} aria-label={t('rp.reload')} title={t('rp.reload')}><Icon name="refresh" size={21} /></button>{/if}
-    <div class="vol">
-      <button class="rb" onclick={mute} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={muted}><Icon name={muted || vol === 0 ? 'volumeOff' : 'volume'} size={22} /></button>
-      <input class="vs" type="range" min="0" max="1" step="0.05" value={muted ? 0 : vol} aria-label={t('rp.volume')} style="--p:{(muted ? 0 : vol) * 100}%" oninput={(e) => setVol(+e.currentTarget.value)} />
+    <div class="row">
+      {#if !isVod}
+        <button class="rb" onclick={() => zap(-1)} aria-label={t('player.prevCh')}><Icon name="prev" size={22} /></button>
+        <button class="rb" onclick={toggle} aria-label={paused ? t('player.play') : t('player.pause')}><Icon name={paused ? 'play' : 'pause'} size={24} filled /></button>
+        <button class="rb" onclick={() => zap(1)} aria-label={t('player.nextCh')}><Icon name="next" size={22} /></button>
+        <button class="rb" onclick={reload} aria-label={t('rp.reload')} title={t('rp.reload')}><Icon name="refresh" size={21} /></button>
+      {/if}
+      <span class="sp"></span>
+      <div class="vol">
+        <button class="rb" onclick={mute} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={muted}><Icon name={muted || vol === 0 ? 'volumeOff' : 'volume'} size={22} /></button>
+        <input class="vs" type="range" min="0" max="1" step="0.05" value={muted ? 0 : vol} aria-label={t('rp.volume')} style="--p:{(muted ? 0 : vol) * 100}%" oninput={(e) => setVol(+e.currentTarget.value)} />
+      </div>
+      {#if isVod}
+        <div class="qwrap">
+          <button class="rb" class:on={subsOn.length > 0} aria-haspopup="menu" aria-expanded={sOpen} onclick={(e) => { e.stopPropagation(); openMenu('s'); }} title={t('player.subtitles')} aria-label={t('player.subtitles')}><Icon name="cc" size={23} /></button>
+          {#if sOpen}
+            <div class="qmenu" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+              <h4>{t('player.subtitles')}</h4>
+              <button role="menuitemcheckbox" aria-checked={subsOn.length === 0} class:cur={subsOn.length === 0} onclick={() => (subsOn = [])}>{t('rp.subsOff')}{#if subsOn.length === 0}<Icon name="check" size={16} />{/if}</button>
+              {#each tracks as k (k.id)}
+                <button role="menuitemcheckbox" aria-checked={subsOn.includes(k.id)} class:cur={subsOn.includes(k.id)} onclick={() => toggleTrack(k.id)}><span class="lbl">{k.label}</span>{#if subsOn.includes(k.id)}<Icon name="check" size={16} />{/if}</button>
+              {:else}
+                <p class="hint">{t('rp.noSubs')}</p>
+              {/each}
+              {#if tracks.length}
+                <hr />
+                <div class="chips" role="group" aria-label={t('set.subs')}>
+                  {#each ['small', 'medium', 'large'] as z}<button class:cur={ui.settings.subSize === z} onclick={() => (ui.settings.subSize = z)}>{t('set.size.' + z)}</button>{/each}
+                </div>
+                <div class="chips" role="group" aria-label={t('set.subStyle')}>
+                  {#each ['box', 'outline'] as z}<button class:cur={ui.settings.subStyle === z} onclick={() => (ui.settings.subStyle = z)}>{t('set.subStyle.' + z)}</button>{/each}
+                </div>
+                <div class="chips" role="group" aria-label={t('rp.position')}>
+                  <span>{t('rp.position')}</span>
+                  <button onclick={() => nudgePos(-2)} aria-label="↑">▲</button><button onclick={() => nudgePos(2)} aria-label="↓">▼</button>
+                </div>
+                <div class="chips" role="group" aria-label={t('rp.timing')}>
+                  <span>{t('rp.timing')} {subDelay > 0 ? '+' : ''}{subDelay.toFixed(1)}s</span>
+                  <button onclick={() => (subDelay = Math.round((subDelay - 0.1) * 10) / 10)}>−</button><button onclick={() => (subDelay = Math.round((subDelay + 0.1) * 10) / 10)}>+</button>
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
+      {#if alts.length > 1}
+        <div class="qwrap">
+          <button class="rb fitb" aria-haspopup="menu" aria-expanded={qOpen} onclick={(e) => { e.stopPropagation(); openMenu('q'); }} title={t('mrg.pick')}>{auto ? t('q.auto') : curAlt?.label}</button>
+          {#if qOpen}
+            <div class="qmenu" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+              <button role="menuitemradio" aria-checked={auto} class:cur={auto} onclick={chooseAuto}>{t('q.auto')}<small>{t('q.autoHint')}</small></button>
+              {#each alts as a (a.chan.id)}
+                <button role="menuitemradio" aria-checked={!auto && a.chan.id === cur.id} class:cur={!auto && a.chan.id === cur.id} onclick={() => useAlt(a, true)}>{a.label}{#if a.hevc}<small>H.265</small>{/if}</button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+      <button class="rb fitb" onclick={cycleFit} title={t('rp.fit')}>{t('rp.fit.' + fit)}</button>
+      <button class="rb" onclick={fullscreen} aria-label={t('player.fullscreen')} aria-pressed={full}><Icon name="expand" size={22} /></button>
     </div>
-    {#if alts.length > 1}
-      <div class="qwrap">
-        <button class="rb fitb" aria-haspopup="menu" aria-expanded={qOpen} onclick={() => (qOpen = !qOpen)} title={t('mrg.pick')}>{auto ? t('q.auto') : curAlt?.label}</button>
-        {#if qOpen}
-          <div class="qmenu" role="menu">
-            <button role="menuitemradio" aria-checked={auto} class:cur={auto} onclick={chooseAuto}>{t('q.auto')}<small>{t('q.autoHint')}</small></button>
-            {#each alts as a (a.chan.id)}
-              <button role="menuitemradio" aria-checked={!auto && a.chan.id === cur.id} class:cur={!auto && a.chan.id === cur.id} onclick={() => useAlt(a, true)}>{a.label}{#if a.hevc}<small>H.265</small>{/if}</button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    {/if}
-    <button class="rb fitb" onclick={cycleFit} title={t('rp.fit')}>{t('rp.fit.' + fit)}</button>
-    <button class="rb" onclick={fullscreen} aria-label={t('player.fullscreen')} aria-pressed={full}><Icon name="expand" size={22} /></button>
   </div>
 </div>
 
 <style>
-  .rp { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; display: grid; }
+  .rp { position: fixed; inset: 0; z-index: 60; background: #000; color: #fff; display: grid; font-family: 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; }
   .rp.idle { cursor: none; }
-  .fitb { width: auto; padding-inline: 14px; font-size: 13px; border-radius: 999px; }
-  .qnow { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); white-space: nowrap; }
-  .qwrap { position: relative; }
-  .qmenu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 10px); min-width: 270px; max-height: 60vh; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; border-radius: 14px; background: rgba(40, 40, 44, 0.78); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 20px 44px -10px rgb(0 0 0 / 0.8); }
-  .qmenu button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px; color: #fff; font-size: 14px; text-align: start; }
-  .qmenu button:hover { background: rgba(255, 255, 255, 0.12); }
-  .qmenu button.cur { background: rgba(255, 255, 255, 0.2); font-weight: 600; }
-  .qmenu small { opacity: 0.6; font-size: 11px; white-space: nowrap; }
   video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-  .top, .bottom { position: absolute; inset-inline: 0; display: flex; align-items: center; gap: 10px; padding: 22px 28px; transition: opacity 0.25s; }
-  .top { top: 0; padding-block-end: 56px; background: linear-gradient(rgba(0, 0, 0, 0.72), transparent); }
-  .bottom { bottom: 0; padding-block-start: 64px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.78)); }
-  .rp.idle .top, .rp.idle .bottom { opacity: 0; pointer-events: none; }
+  .top, .bottom { position: absolute; inset-inline: 0; display: flex; padding: 22px 32px; transition: opacity 0.3s; }
+  .top { top: 0; align-items: center; gap: 12px; padding-block-end: 70px; background: linear-gradient(rgba(0, 0, 0, 0.6), transparent); }
+  .bottom { bottom: 0; flex-direction: column; gap: 6px; padding-block-start: 80px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.7)); }
+  .rp.idle .top, .rp.idle .bottom, .rp.idle .centre { opacity: 0; pointer-events: none; }
   .who { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-  .who b { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .who .muted { font-size: 13px; color: rgba(255, 255, 255, 0.65); }
-  .rb { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #fff; }
-  .rb:hover { background: rgba(255, 255, 255, 0.16); }
-  .rb.big { width: 58px; height: 58px; background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(12px); }
+  .who b { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .muted { font-size: 13px; color: rgba(255, 255, 255, 0.62); }
+  .rb { min-width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; color: #fff; opacity: 0.92; transition: background 0.15s, opacity 0.15s; }
+  .rb:hover { background: rgba(255, 255, 255, 0.18); opacity: 1; }
+  .rb.on { background: rgba(255, 255, 255, 0.22); }
+  .fitb { padding-inline: 14px; font-size: 13px; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 4px; }
   .sp { flex: 1; }
+  .centre { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; display: flex; align-items: center; gap: 56px; transition: opacity 0.3s; }
+  .cb { width: 72px; height: 72px; display: grid; place-items: center; color: #fff; border-radius: 50%; opacity: 0.95; transition: transform 0.15s, background 0.15s; }
+  .cb:hover { background: rgba(255, 255, 255, 0.14); transform: scale(1.06); }
+  .cb.big { width: 88px; height: 88px; }
   .vol { display: flex; align-items: center; }
   .vs { -webkit-appearance: none; appearance: none; width: 0; opacity: 0; height: 18px; background: transparent; cursor: pointer; transition: width 0.18s, opacity 0.18s; }
   .vol:hover .vs, .vol:focus-within .vs { width: 90px; opacity: 1; margin-inline: 4px 10px; }
-  .vs::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
-  .vs::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4px; border-radius: 50%; background: #fff; }
-  .bottom { flex-wrap: wrap; }
-  .seekrow { flex: 1 0 100%; display: flex; align-items: center; gap: 12px; }
-  .seekrow input { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; }
-  .seekrow input::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
-  .seekrow input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transform: scale(0); transition: transform 0.12s; }
+  .vs::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); }
+  .vs::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; }
+  .seekrow { display: flex; align-items: center; gap: 14px; }
+  .seekrow input { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; }
+  .seekrow input::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.28) var(--p, 0%)); transition: height 0.12s; }
+  .seekrow input:hover::-webkit-slider-runnable-track { height: 7px; }
+  .seekrow input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transform: scale(0); transition: transform 0.12s; }
   .seekrow input:hover::-webkit-slider-thumb, .seekrow input:focus-visible::-webkit-slider-thumb { transform: scale(1); }
-  .tm { font-size: 12px; min-width: 44px; text-align: center; color: rgba(255, 255, 255, 0.8); }
+  .tm { font-size: 12.5px; font-weight: 600; min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.82); }
+  /* menus: frosted glass, like tvOS */
+  .qwrap { position: relative; }
+  .qmenu { position: absolute; inset-inline-end: 0; bottom: calc(100% + 12px); min-width: 280px; max-width: 360px; max-height: 62vh; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; border-radius: 16px; background: rgba(48, 48, 52, 0.72); backdrop-filter: blur(30px) saturate(1.5); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 24px 56px -12px rgb(0 0 0 / 0.85); }
+  .qmenu h4 { margin: 6px 12px 6px; font-size: 13px; font-weight: 700; opacity: 0.7; }
+  .qmenu > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 9px; color: #fff; font-size: 14px; text-align: start; }
+  .qmenu > button:hover { background: rgba(255, 255, 255, 0.14); }
+  .qmenu > button.cur { font-weight: 650; }
+  .qmenu .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qmenu small { opacity: 0.6; font-size: 11px; white-space: nowrap; }
+  .qmenu hr { border: 0; height: 1px; background: rgba(255, 255, 255, 0.14); margin: 6px 4px; width: 100%; }
+  .qmenu .hint { margin: 8px 12px; font-size: 13px; opacity: 0.65; line-height: 1.5; }
+  .chips { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+  .chips span { flex: 1; font-size: 13px; opacity: 0.8; }
+  .chips button { flex: 1; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); font-size: 13px; color: #fff; }
+  .chips button:hover { background: rgba(255, 255, 255, 0.2); }
+  .chips button.cur { background: #fff; color: #111; font-weight: 650; }
+  .chips span + button { flex: 0 0 44px; }
+  /* captions: calm semi-bold type on a soft dark box (or a clean outline), drag to move */
+  .cap { position: absolute; inset-inline: 6%; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; cursor: grab; touch-action: none; user-select: none; --cs: 4.2vh; font-weight: 600; font-family: 'Segoe UI Semibold', 'SF Pro Text', system-ui, sans-serif; }
+  .cap.small { --cs: 3.4vh; }
+  .cap.large { --cs: 5.2vh; }
+  .cap p { margin: 0; font-size: clamp(15px, var(--cs), 60px); line-height: 1.3; unicode-bidi: plaintext; white-space: pre-line; }
+  .cap.box p { background: rgba(0, 0, 0, 0.7); padding: 2px 14px; border-radius: 8px; }
+  .cap.outline p { text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 6px #000, 0 0 10px rgba(0, 0, 0, 0.8); }
   .mid { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: min(520px, 90vw); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 24px; }
   .mid.err { background: rgba(0, 0, 0, 0.78); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 14px; }
   .mid.err b { font-size: 20px; }
@@ -346,5 +476,5 @@
   .ea { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .cb, .rb { transition: none; } }
 </style>
