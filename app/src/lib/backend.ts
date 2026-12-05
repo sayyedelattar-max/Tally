@@ -53,7 +53,7 @@ export const api = {
   diagnose: (id: number) => call<string>('diagnose_channel', { id }),
   play: (id: number) => call<{ url: string }>('play_channel', { id }),
   hqAvailable: () => call<boolean>('hq_available'),
-  hqPlay: (items: { name: string; liveId: number | null; vod: VodRef | null; alts: { liveId: number; label: string }[]; alt: number; subs: string[] }[], index: number, options: { quality: string; bufferSecs: number; fullscreen: boolean; window: string; subSize: string; subStyle: string }) =>
+  hqPlay: (items: { name: string; liveId: number | null; vod: VodRef | null; alts: { liveId: number; label: string }[]; alt: number; subs: string[] }[], index: number, options: { quality: string; bufferSecs: number; fullscreen: boolean; window: string; subSize: string; subStyle: string; subPos: number }) =>
     call<void>('hq_play', { items, index, options }),
   hqStop: () => call<void>('hq_stop'),
   subsKeySet: (key: string) => call<void>('subs_key_set', { key }),
@@ -86,12 +86,13 @@ export function expiry(epoch: number | null): { date: string; days: number } | n
 }
 
 /** Events from the high-quality player window. Returns a function that stops listening. */
-export async function onHq(handlers: { closed?: () => void; index?: (i: number) => void; error?: (m: string) => void; alt?: (index: number, liveId: number) => void }): Promise<() => void> {
+export async function onHq(handlers: { closed?: () => void; index?: (i: number) => void; error?: (m: string) => void; alt?: (index: number, liveId: number) => void; subpos?: (v: number) => void }): Promise<() => void> {
   const { listen } = await import('@tauri-apps/api/event');
   const offs = await Promise.all([
     listen('hq-closed', () => handlers.closed?.()),
     listen<number>('hq-index', (e) => handlers.index?.(e.payload)),
     listen<string>('hq-error', (e) => handlers.error?.(e.payload)),
+    listen<number>('hq-subpos', (e) => handlers.subpos?.(e.payload)),
     listen<[number, number]>('hq-alt', (e) => handlers.alt?.(e.payload[0], e.payload[1])),
   ]);
   return () => offs.forEach((f) => f());

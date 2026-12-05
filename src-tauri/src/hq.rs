@@ -51,6 +51,10 @@ pub struct VodRef {
     pub ext: String,
 }
 
+fn default_sub_pos() -> u32 {
+    93
+}
+
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Options {
@@ -68,7 +72,12 @@ pub struct Options {
     /// `box` (soft dark box, like Apple TV) or `outline`.
     #[serde(default)]
     pub sub_style: String,
+    /// Caption height, 0 (top) to 100 (bottom); remembered between plays.
+    #[serde(default = "default_sub_pos")]
+    pub sub_pos: u32,
     /// Where to draw the player when `window` is `over`: x, y, width, height in pixels.
+    #[serde(skip)]
+    pub ui_dir: Option<PathBuf>,
     #[serde(skip)]
     pub geometry: Option<(i32, i32, u32, u32)>,
 }
@@ -127,6 +136,7 @@ impl Hq {
                 }
             }
         }
+        opts.ui_dir = self.dirs.iter().map(|d| d.join("uosc")).find(|d| d.join("scripts").join("uosc").join("main.lua").exists());
         if items.is_empty() {
             return Err(Error::Account("nothing to play".into()));
         }
@@ -150,6 +160,7 @@ impl Hq {
             ("UP", "tally-up"), ("DOWN", "tally-down"), ("PGUP", "tally-prev"), ("PGDWN", "tally-next"),
             ("<", "tally-prev"), (">", "tally-next"), ("MBTN_BACK", "tally-prev"), ("MBTN_FORWARD", "tally-next"),
             ("z", "tally-fit"), ("q", "tally-quality"), ("r", "tally-reload"), ("ESC", "tally-esc"),
+            ("w", "tally-subup"), ("s", "tally-subdown"),
         ] {
             let _ = mpv.command(&["keybind", key, &format!("script-message {msg}")]);
         }
@@ -221,6 +232,14 @@ impl Hq {
                                 session.state.lock().unwrap().retries = 0;
                                 let _ = session.mpv.command(&["show-text", "Reloading…", "1500"]);
                                 let _ = load_current(&session, &lib, &proxy);
+                            }
+                            ("tally-subup", _) | ("tally-subdown", _) => {
+                                let cur: f64 = session.mpv.get("sub-pos").and_then(|v| v.parse().ok()).unwrap_or(93.0);
+                                let d = if name == "tally-subup" { -2.0 } else { 2.0 };
+                                let v = (cur + d).clamp(0.0, 100.0).round() as u32;
+                                let _ = session.mpv.set("sub-pos", &v.to_string());
+                                let _ = session.mpv.command(&["show-text", &format!("Caption position {v}"), "1200"]);
+                                let _ = app.emit("hq-subpos", v);
                             }
                             ("tally-esc", _) => {
                                 if session.mpv.get("fullscreen").as_deref() == Some("yes") {
@@ -371,7 +390,7 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
         ("terminal", "no".into()),
         ("input-default-bindings", "yes".into()),
         ("input-vo-keyboard", "yes".into()),
-        ("osc", "yes".into()),
+        ("osc", if o.ui_dir.is_some() { "no" } else { "yes" }.into()),
         ("force-window", "yes".into()),
         ("idle", "yes".into()),
         ("keep-open", "no".into()),
@@ -393,7 +412,10 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
         ("sid", "auto".into()),
         ("slang", "ara,ar,eng,en".into()),
         ("secondary-sub-visibility", "yes".into()),
-        ("sub-pos", "93".into()),
+        ("sub-pos", o.sub_pos.clamp(0, 100).to_string()),
+        ("osd-font", "Segoe UI Semibold".into()),
+        ("osd-font-size", "30".into()),
+        ("osd-border-size", "2".into()),
     ];
     // captions in the Apple TV manner: a calm semi-bold face, white, on a soft dark box
     let size = match o.sub_size.as_str() {
@@ -412,6 +434,29 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
             ("sub-border-size", "4".into()),
             ("sub-shadow-offset", "0".into()),
             ("sub-outline-color", "#B3000000".into()),
+        ]);
+    }
+    if let Some(d) = &o.ui_dir {
+        // the controls: a modern on-screen layer (uosc, LGPL) in a soft, Apple-like look
+        let p = |x: PathBuf| x.to_string_lossy().to_string();
+        let over = o.geometry.is_some();
+        let kv: [(&str, &str); 14] = [
+            ("timeline_style", "line"), ("timeline_line_width", "3"), ("timeline_size", "30"),
+            ("controls", "gap,<video,audio>subtitles,<has_many_audio>audio,gap,fullscreen"),
+            ("controls_size", "34"), ("volume", "right"), ("top_bar", if over { "never" } else { "no-border" }),
+            ("border_radius", "12"), ("animation_duration", "180"), ("scale", "1.05"), ("scale_fullscreen", "1.25"),
+            ("color", "foreground=f5f5f7,foreground_text=1c1c1e,background=1c1c1e,background_text=f5f5f7,curtain=000000"),
+            ("opacity", "timeline=0.9,controls=0.85,menu=0.92"),
+            ("pause_indicator", "flash"),
+        ];
+        let list: Vec<String> = kv.iter().map(|(k, v)| format!("uosc-{k}=%{}%{v}", v.len())).collect();
+        opts.extend([
+            ("scripts", p(d.join("scripts").join("uosc"))),
+            ("load-scripts", "no".into()),
+            ("config-dir", p(d.clone())),
+            ("osd-fonts-dir", p(d.join("fonts"))),
+            ("osd-bar", "no".into()),
+            ("script-opts", list.join(",")),
         ]);
     }
     match o.geometry {

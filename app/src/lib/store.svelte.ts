@@ -29,7 +29,7 @@ export const ui = $state({
   multiFocus: 0,
   detail: null as string | null,
   hidden: { live: [] as string[], movies: [] as string[], series: [] as string[] },
-  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'auto', quality: 'high', subSize: 'medium', subStyle: 'box', hqWindow: 'over', parental: false, ...savedSettings() },
+  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'auto', quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 93, hqWindow: 'over', parental: false, ...savedSettings() },
   toast: '',
   activePlaylist: 1,
 });

@@ -199,6 +199,10 @@ impl XtreamClient {
                 "http status: {code}. The server answered but has no Xtream API at this address. Check the address (no /c or /get.php) and the port."
             )));
         }
+        // Windows "network unreachable / down / no route": the computer itself is offline
+        if ["10050", "10051", "10065"].iter().any(|c| last.contains(&format!("os error {c}"))) {
+            return Err(Error::Http("this computer has no internet connection right now. Check the Wi-Fi or the router, then try again.".into()));
+        }
         Err(Error::Http(format!(
             "could not reach the server ({last}). Check the address, and that this computer can open it."
         )))
