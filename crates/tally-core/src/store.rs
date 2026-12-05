@@ -259,6 +259,12 @@ impl Store {
         Ok(())
     }
 
+    /// Take one entry out of the "recently watched" lists (the title or channel itself stays in the library).
+    pub fn forget_watch(&self, kind: &str, refid: &str) -> Result<()> {
+        self.conn.execute("DELETE FROM watched WHERE kind = ?1 AND ref = ?2", params![kind, refid])?;
+        Ok(())
+    }
+
     /// Most recently opened first.
     pub fn recent_watched(&self, kind: &str, limit: usize) -> Result<Vec<String>> {
         let mut st = self.conn.prepare("SELECT ref FROM watched WHERE kind = ?1 ORDER BY ts DESC LIMIT ?2")?;
@@ -1043,6 +1049,8 @@ mod tests {
         st.record_watch("live", "5").unwrap();
         assert_eq!(st.recent_watched("live", 10).unwrap(), vec!["5", "7"]);
         assert!(st.recent_watched("movie", 10).unwrap().is_empty());
+        st.forget_watch("live", "5").unwrap();
+        assert_eq!(st.recent_watched("live", 10).unwrap(), vec!["7"]);
     }
 
     #[test]

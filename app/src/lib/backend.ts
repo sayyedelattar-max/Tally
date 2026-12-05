@@ -71,6 +71,7 @@ export const api = {
   guideStatus: () => call<{ count: number; newest: number }>('guide_status'),
   guideSync: () => call<number>('guide_sync'),
   guideRows: (source: string, from: number, to: number, offset: number, limit: number) => call<GuideRow[]>('guide_rows', { source, from, to, offset, limit }),
+  forgetWatch: (kind: 'live' | 'movie' | 'series', ids: string[]) => call<void>('forget_watch', { kind, ids }),
   recordWatch: (kind: 'live' | 'movie' | 'series', id: string) => call<void>('record_watch', { kind, id }),
   home: () => call<HomeData>('home_data'),
   favorites: () => call<Chan[]>('live_favorites'),

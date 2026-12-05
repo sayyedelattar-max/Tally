@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import TitleSheet from '../components/TitleSheet.svelte';
-  import { ui, t, go } from '../lib/store.svelte';
+  import { ui, t, go, toast } from '../lib/store.svelte';
+  import { refresh, refreshNow, ago } from '../lib/refresh.svelte';
   import { api, expiry, type Chan, type HomeData, type PlaylistInfo, type TitleItem } from '../lib/backend';
   import { artFor } from '../lib/art';
   import { asRow, bestTag } from '../lib/quality';
@@ -40,6 +41,25 @@
   const hero = $derived(data?.lastLive ?? favs[0] ?? null);
   const heroList = $derived(data?.lastLive ? [data.lastLive, ...recents] : favs);
 
+  // refreshed in the background or by the button: show the new lists
+  $effect(() => { if (refresh.updatedAt) load(); });
+
+  // options of one card (remove from the list, open details)
+  // menus are moved to <body> so no scrolling row or animated page can clip or offset them
+  const portal = (node: HTMLElement) => { document.body.appendChild(node); return { destroy: () => node.remove() }; };
+  let menu = $state('');
+  let at = $state({ x: 0, y: 0 });
+  function toggleMenu(e: MouseEvent, key: string) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    at = { x: Math.max(8, Math.min(r.right - 220, window.innerWidth - 228)), y: Math.min(r.bottom + 6, window.innerHeight - 150) };
+    menu = menu === key ? '' : key;
+  }
+  async function forget(kind: 'live' | 'movie' | 'series', ids: string[]) {
+    menu = '';
+    try { await api.forgetWatch(kind, ids); await load(); toast(t('hm.removed')); } catch (e) { toast(String(e)); }
+  }
+  const ids = (c: Chan) => [String(c.id), ...(c.alts ?? []).map((a) => String(a.chan.id))];
+
   const noTitles = $derived(!!data && data.movieCount + data.seriesCount === 0);
 </script>
 
@@ -69,12 +89,35 @@
   <section class="hero empty"><p class="muted">{t('hm.noLast')}</p><button class="btn primary" onclick={() => go('live')}>{t('nav.live')}</button></section>
 {/if}
 
-{#snippet chans(title: string, list: Chan[])}
+
+{#if data}
+  <section class="cats" aria-label={t('hm.cats')}>
+    <div class="row-head">
+      <h2>{t('hm.cats')}</h2>
+      <span class="upd muted">
+        {refresh.updatedAt ? t('hm.updated').replace('{t}', ago(refresh.updatedAt)) : t('hm.neverUpdated')}
+        <button class="ref" class:spin={refresh.busy} onclick={() => refreshNow(true)} disabled={refresh.busy} aria-label={t('hm.refresh')} title={t('hm.refresh')}><Icon name="refresh" size={18} /></button>
+      </span>
+    </div>
+    <div class="tiles">
+      {#each [['live', 'tv', data.liveCount], ['movies', 'film', data.movieCount], ['series', 'layers', data.seriesCount], ['guide', 'list', 0]] as [v, ic, n]}
+        <button class="tile" onclick={() => go(v as 'live')}>
+          <Icon name={ic as string} size={26} />
+          <b>{t('nav.' + v)}</b>
+          {#if n}<span class="muted">{(n as number).toLocaleString(ui.lang)} {t('hm.items')}</span>{/if}
+        </button>
+      {/each}
+    </div>
+  </section>
+{/if}
+
+{#snippet chans(title: string, list: Chan[], manage: boolean)}
   <section>
     <div class="row-head"><h2>{title}</h2></div>
     <div class="scroller">
       {#each list as c, i (c.id)}
         {@const a = artFor(c.name)}
+        <div class="cw">
         <button class="ch" onclick={() => playLive(list, i)} title={c.name}>
           <span class="cl" style="background:{a.bg};color:{a.ink}">
             {#if c.logo}<img src={c.logo} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />{/if}
@@ -82,34 +125,52 @@
           </span>
           <span class="cn">{c.name}{#if c.alts}{@const bt = bestTag(c)}{#if bt}<i class="qb">{bt}</i>{/if}{/if}</span>
         </button>
+        {#if manage}
+          <button class="dots" aria-label={t('hm.menu')} aria-haspopup="menu" onclick={(e) => toggleMenu(e, 'l' + c.id)}><Icon name="more" size={18} /></button>
+          {#if menu === 'l' + c.id}<div class="pop" use:portal role="menu" style="left:{at.x}px;top:{at.y}px"><button role="menuitem" onclick={() => forget('live', ids(c))}><Icon name="trash" size={16} /> {t('hm.remove')}</button></div>{/if}
+        {/if}
+        </div>
       {/each}
     </div>
   </section>
 {/snippet}
 
-{#snippet posters(title: string, list: TitleItem[], more: 'movies' | 'series' | null)}
+{#snippet posters(title: string, list: TitleItem[], more: 'movies' | 'series' | null, manage: boolean)}
   <section>
     <div class="row-head"><h2>{title}</h2>{#if more}<button class="more muted" onclick={() => go(more)}>{t('common.seeAll')} <Icon name="chevron" size={16} flip /></button>{/if}</div>
     <div class="scroller">
       {#each list as it (it.kind + it.id)}
+        <div class="cw">
         <button class="pst" onclick={() => (open = it)} title={it.name}>
           <span class="pimg">{#if it.poster}<img src={it.poster} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />{/if}<b class="display">{it.name.slice(0, 1)}</b></span>
           <span class="pn">{it.name}</span>
         </button>
+        {#if manage}
+          <button class="dots" aria-label={t('hm.menu')} aria-haspopup="menu" onclick={(e) => toggleMenu(e, it.kind + it.id)}><Icon name="more" size={18} /></button>
+          {#if menu === it.kind + it.id}
+            <div class="pop" use:portal role="menu" style="left:{at.x}px;top:{at.y}px">
+              <button role="menuitem" onclick={() => { menu = ''; open = it; }}><Icon name="list" size={16} /> {t('hm.open')}</button>
+              <button role="menuitem" onclick={() => forget(it.kind, [it.id])}><Icon name="trash" size={16} /> {t('hm.remove')}</button>
+            </div>
+          {/if}
+        {/if}
+        </div>
       {/each}
     </div>
   </section>
 {/snippet}
 
 {#if data}
-  {#if data.continueTitles.length}{@render posters(t('hm.continue'), data.continueTitles, null)}{/if}
-  {#if favs.length}{@render chans(t('hm.favs'), favs)}
+  {#if data.continueTitles.length}{@render posters(t('hm.continue'), data.continueTitles, null, true)}{/if}
+  {#if favs.length}{@render chans(t('hm.favs'), favs, false)}
   {:else}<p class="muted note">{t('hm.noFavs')}</p>{/if}
-  {#if recents.length}{@render chans(t('hm.recent'), recents)}{/if}
-  {#if data.newMovies.length}{@render posters(t('hm.newMovies'), data.newMovies, 'movies')}{/if}
-  {#if data.newSeries.length}{@render posters(t('hm.newSeries'), data.newSeries, 'series')}{/if}
+  {#if recents.length}{@render chans(t('hm.recent'), recents, true)}{/if}
+  {#if data.newMovies.length}{@render posters(t('hm.newMovies'), data.newMovies, 'movies', false)}{/if}
+  {#if data.newSeries.length}{@render posters(t('hm.newSeries'), data.newSeries, 'series', false)}{/if}
   {#if noTitles}<p class="muted note">{t('hm.empty')}</p>{/if}
 {/if}
+
+<svelte:window onclick={(e) => { if (menu && !(e.target as HTMLElement).closest('.dots, .pop')) menu = ''; }} onscroll={() => (menu = '')} />
 
 {#if open}<TitleSheet item={open} onclose={() => (open = null)} />{/if}
 
@@ -142,4 +203,21 @@
   .pimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .note { margin: 24px 0; }
   @media (max-width: 640px) { .hero { flex-direction: column; align-items: flex-start; padding: 20px; } }
+  .cats { margin-block: 22px 6px; }
+  .upd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .ref { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: var(--text); }
+  .ref:hover { background: var(--surface-2); }
+  .ref.spin :global(svg) { animation: hspin 0.9s linear infinite; }
+  @keyframes hspin { to { transform: rotate(360deg); } }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 20px; border-radius: 18px; background: var(--surface); text-align: start; transition: transform 0.18s ease, background 0.18s ease; }
+  .tile b { font-size: 17px; font-weight: 650; }
+  .tile .muted { font-size: 12.5px; }
+  .tile:hover, .tile:focus-visible { background: var(--surface-2); transform: translateY(-2px); outline: none; }
+  .cw { position: relative; flex: none; }
+  .dots { position: absolute; top: 10px; inset-inline-end: 10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.15s; z-index: 3; }
+  .cw:hover .dots, .dots:focus-visible { opacity: 1; }
+  :global(.pop) { position: fixed; z-index: 80; min-width: 210px; padding: 6px; border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 88%, transparent); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--line, rgb(255 255 255 / 0.12)); box-shadow: 0 20px 44px -10px rgb(0 0 0 / 0.6); }
+  :global(.pop button) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 9px; font-size: 14px; text-align: start; color: var(--text); }
+  :global(.pop button:hover) { background: color-mix(in srgb, var(--text) 12%, transparent); }
 </style>

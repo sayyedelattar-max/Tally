@@ -18,19 +18,16 @@
   import { ui, t, toast, saveSettings, openSearch, loadRegistry } from './lib/store.svelte';
   import { inApp, api } from './lib/backend';
   import { move } from './lib/spatial';
+  import { refreshNow, syncInfo } from './lib/refresh.svelte';
 
   $effect(() => { saveSettings(); });
 
   onMount(() => {
     loadRegistry().catch(() => {});
-    // Providers change their lists now and then: re-download when the saved copy is older than 6 hours,
+    syncInfo();
+    // Providers change their lists now and then: re-download when the saved copy is older than the chosen time (Settings, default 6 hours),
     // at start and again every 30 minutes while the app stays open. Failures stay silent.
-    const tick = () => {
-      if (!inApp) return;
-      api.autoRefresh(6 * 3600).then((r) => {
-        if (r) { toast(t('toast.updatedPl')); loadRegistry().catch(() => {}); }
-      }).catch(() => {});
-    };
+    const tick = () => { refreshNow(false); };
     const first = setTimeout(tick, 4000);
     const iv = setInterval(tick, 30 * 60 * 1000);
     return () => { clearTimeout(first); clearInterval(iv); };

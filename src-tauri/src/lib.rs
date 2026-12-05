@@ -615,6 +615,21 @@ fn hq_stop(hq: State<'_, Arc<hq::Hq>>) {
 }
 
 #[tauri::command]
+async fn forget_watch(lib: Lib<'_>, kind: String, ids: Vec<String>) -> std::result::Result<(), String> {
+    let lib = lib.inner().clone();
+    blocking(move || match lib.active_store()? {
+        Some(s) => {
+            for id in ids {
+                s.forget_watch(&kind, &id)?;
+            }
+            Ok(())
+        }
+        None => Ok(()),
+    })
+    .await
+}
+
+#[tauri::command]
 async fn record_watch(lib: Lib<'_>, kind: String, id: String) -> std::result::Result<(), String> {
     let lib = lib.inner().clone();
     blocking(move || match lib.active_store()? {
@@ -842,6 +857,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             record_watch,
+            forget_watch,
             bulk_channels,
             guide_status,
             guide_sync,

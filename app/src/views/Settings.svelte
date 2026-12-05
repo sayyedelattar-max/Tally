@@ -82,6 +82,13 @@
           <button class="btn" onclick={() => go('playlists')}>{t('pl.manage')}</button>
         </SettingRow>
         {#if refreshError}<p class="err" role="alert">{refreshError}</p>{/if}
+        <SettingRow label={t('set.refreshEvery')} desc={t('set.refreshEveryDesc')}>
+          <div class="seg" role="group" aria-label={t('set.refreshEvery')}>
+            {#each [0, 1, 3, 6, 12, 24] as h}
+              <button class:on={Number(ui.settings.refreshHours) === h} onclick={() => (ui.settings.refreshHours = h)}>{t('set.refresh.' + h)}</button>
+            {/each}
+          </div>
+        </SettingRow>
       {:else}
         <SettingRow label={t('real.noPlaylist')} desc={t('real.noPlaylistLead')}>
           <button class="btn primary" onclick={() => go('playlists')}><Icon name="plus" size={16} /> {t('pl.add')}</button>
