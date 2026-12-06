@@ -1,10 +1,10 @@
 <script lang="ts">
-  // A small live picture beside the channel list. It is muted, uses the lightest quality on offer,
+  // A small live picture beside the channel list. It is muted, plays the channel's chosen quality,
   // and closes its stream as soon as it is replaced or the page is left, so it never holds a
   // second connection of the provider's subscription while a channel is open full screen.
   import mpegts from 'mpegts.js';
   import Icon from './Icon.svelte';
-  import { t } from '../lib/store.svelte';
+  import { t, ui } from '../lib/store.svelte';
   import { api, type Chan } from '../lib/backend';
 
   let { chan, onopen }: { chan: Chan; onopen: () => void } = $props();
@@ -14,12 +14,10 @@
   let muted = $state(true);
   let ts: ReturnType<typeof mpegts.createPlayer> | null = null;
   let ticket = 0;
+  // exactly what the full-screen player uses, so the preview is as steady as the real thing
+  const BUFFER = { low: { live: 3, stash: 384 }, balanced: { live: 5, stash: 1536 }, stable: { live: 8, stash: 4096 } };
+  const pre = $derived(BUFFER[ui.settings.buffer as keyof typeof BUFFER] ?? BUFFER.balanced);
 
-  // the lightest picture of a channel that has several qualities
-  const lightest = (c: Chan): Chan => {
-    const a = (c.alts ?? []).filter((x) => !x.hevc).sort((x, y) => x.score - y.score)[0];
-    return a ? a.chan : c;
-  };
   function stop() {
     try { ts?.destroy(); } catch {}
     ts = null;
@@ -28,7 +26,7 @@
   // The picture stays until another channel is picked: a stall or a dropped stream reconnects by itself
   // (slowly backing off) and the last frame stays on screen meanwhile.
   $effect(() => {
-    const c = lightest(chan);
+    const c = chan; // the same stream that full screen would play (your chosen quality)
     if (!video) return;
     const mine = ++ticket;
     let tries = 0;
@@ -40,7 +38,7 @@
       try {
         const { url } = await api.play(c.id);
         if (mine !== ticket || !video || !mpegts.isSupported()) return;
-        const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: `${url}?lead=3` }, { enableWorker: true, enableStashBuffer: true, stashInitialSize: 384, liveBufferLatencyChasing: true });
+        const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: `${url}?lead=${pre.live}` }, { enableWorker: true, enableStashBuffer: true, stashInitialSize: pre.stash, liveBufferLatencyChasing: false, lazyLoad: false });
         p.on(mpegts.Events.ERROR, () => retry());
         ts = p;
         p.attachMediaElement(video);
