@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SecretInput from '../components/SecretInput.svelte';
   import Icon from '../components/Icon.svelte';
   import SettingRow from '../components/SettingRow.svelte';
   import PlaylistForm from '../components/PlaylistForm.svelte';
@@ -182,7 +183,7 @@
     <h2 class="display">{t('set.subsOnline')}</h2>
     <SettingRow label={t('set.subsKey')} desc={t('set.subsKeyDesc')}>
       <div class="keyrow">
-        <input type="password" autocomplete="off" spellcheck="false" placeholder={subsHas ? '••••••••••••' : t('set.subsKeyPh')} bind:value={subsKey} aria-label={t('set.subsKey')} />
+        <SecretInput bind:value={subsKey} placeholder={subsHas ? '••••••••••••' : t('set.subsKeyPh')} label={t('set.subsKey')} />
         <button class="btn" disabled={!subsKey.trim()} onclick={saveSubsKey}>{t('common.save')}</button>
         {#if subsHas}<button class="btn" onclick={clearSubsKey}>{t('sub.remove')}</button>{/if}
       </div>
@@ -355,6 +356,7 @@
     background: var(--surface-3);
   }
   .keyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .keyrow input { flex: 1; min-width: 180px; }
+  .keyrow :global(.se) { min-width: 180px; }
+  .keyrow :global(input) { flex: 1; min-width: 0; }
   .note { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SecretInput from './SecretInput.svelte';
   import Icon from './Icon.svelte';
   import { t, toast, loadRegistry } from '../lib/store.svelte';
   import { api, type PlaylistInfo } from '../lib/backend';
@@ -71,7 +72,7 @@
     <label class="f"><span>{t('pl.server')}</span><input class="inp ltr-in" dir="ltr" bind:value={host} placeholder="http://provider.example" required /></label>
     <div class="two">
       <label class="f"><span>{t('pl.user')}</span><input class="inp ltr-in" dir="ltr" bind:value={user} autocomplete="off" required /></label>
-      <label class="f"><span>{t('pl.pass')}</span><input class="inp ltr-in" dir="ltr" type="password" bind:value={pass} autocomplete="off" placeholder={editing ? t('pl.keepPass') : ''} required={!editing} /></label>
+      <label class="f"><span>{t('pl.pass')}</span><SecretInput cls="inp ltr-in" bind:value={pass} placeholder={editing ? t('pl.keepPass') : ''} required={!editing} /></label>
     </div>
   {:else if mode === 'link'}
     <label class="f"><span>{t('pl.link')}</span><input class="inp ltr-in" dir="ltr" bind:value={link} autocomplete="off" placeholder={editing ? t('pl.keepLink') : 'https://… .m3u / .m3u8 / get.php?username=…'} required={!editing} /></label>

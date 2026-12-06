@@ -10,7 +10,7 @@
   let { chan, onopen }: { chan: Chan; onopen: () => void } = $props();
 
   let video: HTMLVideoElement | undefined = $state();
-  let st = $state<'loading' | 'playing' | 'error'>('loading');
+  let st = $state<'loading' | 'playing' | 'buffering'>('loading');
   let muted = $state(true);
   let ts: ReturnType<typeof mpegts.createPlayer> | null = null;
   let ticket = 0;
@@ -25,33 +25,56 @@
     ts = null;
     if (video) { video.removeAttribute('src'); video.load(); }
   }
+  // The picture stays until another channel is picked: a stall or a dropped stream reconnects by itself
+  // (slowly backing off) and the last frame stays on screen meanwhile.
   $effect(() => {
     const c = lightest(chan);
     if (!video) return;
     const mine = ++ticket;
-    stop();
-    st = 'loading';
-    (async () => {
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastT = -1;
+    const connect = async () => {
+      if (mine !== ticket) return;
+      stop();
       try {
         const { url } = await api.play(c.id);
         if (mine !== ticket || !video || !mpegts.isSupported()) return;
         const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: `${url}?lead=3` }, { enableWorker: true, enableStashBuffer: true, stashInitialSize: 384, liveBufferLatencyChasing: true });
-        p.on(mpegts.Events.ERROR, () => { if (mine === ticket) st = 'error'; });
+        p.on(mpegts.Events.ERROR, () => retry());
         ts = p;
         p.attachMediaElement(video);
         p.load();
         p.play()?.catch?.(() => {});
-      } catch { if (mine === ticket) st = 'error'; }
-    })();
-    return () => { ticket++; stop(); };
+      } catch { retry(); }
+    };
+    const retry = () => {
+      if (mine !== ticket) return;
+      st = st === 'playing' ? 'buffering' : 'loading';
+      clearTimeout(timer);
+      timer = setTimeout(connect, Math.min(8000, 1000 * ++tries));
+    };
+    // a picture that stops moving for 8 seconds is started again
+    const dog = setInterval(() => {
+      if (!video || mine !== ticket) return;
+      if (st === 'playing' || st === 'buffering') {
+        if (video.currentTime === lastT && !video.paused) retry();
+        lastT = video.currentTime;
+      }
+    }, 8000);
+    st = 'loading';
+    connect();
+    return () => { ticket++; clearTimeout(timer); clearInterval(dog); stop(); };
   });
 </script>
 
 <aside class="pv" aria-label={t('pv.title')}>
   <div class="scr">
-    <video bind:this={video} {muted} playsinline onplaying={() => (st = 'playing')} onwaiting={() => st === 'playing' && (st = 'loading')}></video>
-    {#if st !== 'playing'}
-      <div class="cover">{#if st === 'error'}<span>{t('pv.error')}</span>{:else}<span class="spin"></span>{/if}</div>
+    <video bind:this={video} {muted} playsinline onplaying={() => (st = 'playing')} onwaiting={() => st === 'playing' && (st = 'buffering')}></video>
+    {#if st === 'loading'}
+      <div class="cover"><span class="spin"></span></div>
+    {:else if st === 'buffering'}
+      <span class="spin small" aria-hidden="true"></span>
     {/if}
     <button class="hit" onclick={onopen} aria-label={t('pv.full')}></button>
     <button class="mute" onclick={() => (muted = !muted)} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={!muted}><Icon name={muted ? 'volumeOff' : 'volume'} size={18} /></button>
@@ -76,5 +99,6 @@
   .inf .btn { margin-top: 6px; }
   .hint { font-size: 12.5px; line-height: 1.5; }
   .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: pvs 0.9s linear infinite; }
+  .spin.small { position: absolute; inset-block-start: 10px; inset-inline-start: 10px; width: 20px; height: 20px; border-width: 2px; }
   @keyframes pvs { to { transform: rotate(360deg); } }
 </style>
