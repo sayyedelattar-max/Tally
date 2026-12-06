@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import SubsSetup from './SubsSetup.svelte';
   import { t } from '../lib/store.svelte';
   import { api, type SubHit } from '../lib/backend';
   import { subsOf, addSub, removeSub, type SavedSub } from '../lib/subs';
@@ -15,13 +16,16 @@
   let getting = $state(0);
   let hasKey = $state(true);
 
-  api.subsKeyStatus().then((v) => (hasKey = v)).catch(() => {});
+  const check = () => api.subsKeyStatus().then((v) => (hasKey = v.opensubtitles || v.subdl)).catch(() => {});
+  check();
 
   async function search() {
     busy = true;
     error = '';
     try {
-      hits = await api.subsSearch({ title, year: /^\d{4}$/.test(year) ? +year : null, kind, season: season ?? null, episode: episode ?? null, languages: langs });
+      const r = await api.subsSearch({ title, year: /^\d{4}$/.test(year) ? +year : null, kind, season: season ?? null, episode: episode ?? null, languages: langs });
+      hits = r.hits;
+      if (r.errors.length) error = r.errors.join(' · ');
     } catch (e) {
       error = String(e);
       hits = null;
@@ -32,7 +36,7 @@
     getting = h.fileId;
     error = '';
     try {
-      const path = await api.subsDownload(h.fileId);
+      const path = await api.subsDownload(h);
       addSub(vodKey, { fileId: h.fileId, lang: h.language, release: h.release, path });
       saved = subsOf(vodKey);
     } catch (e) {
@@ -65,6 +69,7 @@
 
   {#if !hasKey}
     <p class="hint">{t('sub.needKey')}</p>
+    <SubsSetup compact onchange={check} />
   {:else}
     <div class="row">
       <div class="seg" role="group" aria-label={t('sub.lang')}>

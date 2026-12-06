@@ -12,7 +12,10 @@
   let video: HTMLVideoElement | undefined = $state();
   let st = $state<'loading' | 'playing' | 'buffering'>('loading');
   // sound follows the choice made with the speaker button (kept between visits) and the app's volume
-  const muted = $derived(ui.settings.previewSound === false);
+  let blocked = $state(false);
+  const muted = $derived(ui.settings.previewSound === false || blocked);
+  // set the property directly: the markup attribute is only read once
+  $effect(() => { if (video) video.muted = muted; });
   $effect(() => { if (video) { try { video.volume = Math.min(1, Math.max(0, parseFloat(localStorage.getItem('elara.vol') ?? '1') || 1)); } catch {} } });
   let ts: ReturnType<typeof mpegts.createPlayer> | null = null;
   let ticket = 0;
@@ -45,7 +48,7 @@
         ts = p;
         p.attachMediaElement(video);
         p.load();
-        p.play()?.catch?.(() => { /* the system refused sound before any click: play muted, the speaker button turns it on */ if (video) { video.muted = true; video.play().catch(() => {}); } });
+        p.play()?.catch?.(() => { /* the system refused sound before any click: play muted, the speaker button turns it on */ blocked = true; if (video) { video.muted = true; video.play().catch(() => {}); } });
       } catch { retry(); }
     };
     const retry = () => {
@@ -77,7 +80,7 @@
       <span class="spin small" aria-hidden="true"></span>
     {/if}
     <button class="hit" onclick={onopen} aria-label={t('pv.full')}></button>
-    <button class="mute" onclick={() => (ui.settings.previewSound = muted)} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={!muted}><Icon name={muted ? 'volumeOff' : 'volume'} size={18} /></button>
+    <button class="mute" onclick={() => { blocked = false; ui.settings.previewSound = muted; if (video) { video.muted = !muted; if (video.paused) video.play().catch(() => {}); } }} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={!muted}><Icon name={muted ? 'volumeOff' : 'volume'} size={18} /></button>
   </div>
   <div class="inf">
     <b>{chan.name}</b>

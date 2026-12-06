@@ -569,50 +569,112 @@ fn hq_play(
     hq.inner().play(&app, lib.inner(), proxy.inner(), items, index, options).map_err(|e| e.to_string())
 }
 
-const SUBS_KEY: &str = "opensubtitles-key";
-
+/// Open one of the few known sign-up pages in the system browser (never an arbitrary address).
 #[tauri::command]
-fn subs_key_set(key: String) -> std::result::Result<(), String> {
-    let key = key.trim().to_string();
-    if key.is_empty() {
-        Keychain.delete(SUBS_KEY);
-        return Ok(());
+fn open_help_page(url: String) -> std::result::Result<(), String> {
+    const OK: [&str; 4] = ["https://www.opensubtitles.com/", "https://subdl.com/", "https://opensubtitles.com/", "https://www.subdl.com/"];
+    if !OK.iter().any(|p| url.starts_with(p)) {
+        return Err("address not allowed".into());
     }
-    Keychain.set(SUBS_KEY, &key).map_err(|e| e.to_string())
+    #[cfg(windows)]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
+const SUBS_KEY: &str = "opensubtitles-key";
+const SUBDL_KEY: &str = "subdl-key";
+
+fn subs_slot(provider: &str) -> std::result::Result<&'static str, String> {
+    match provider {
+        "opensubtitles" => Ok(SUBS_KEY),
+        "subdl" => Ok(SUBDL_KEY),
+        _ => Err("unknown subtitle provider".into()),
+    }
 }
 
 #[tauri::command]
-fn subs_key_status() -> bool {
-    Keychain.get(SUBS_KEY).is_some_and(|k| !k.is_empty())
+fn subs_key_set(provider: String, key: String) -> std::result::Result<(), String> {
+    let slot = subs_slot(&provider)?;
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        Keychain.delete(slot);
+        return Ok(());
+    }
+    Keychain.set(slot, &key).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct SubsStatus {
+    opensubtitles: bool,
+    subdl: bool,
+}
+
+#[tauri::command]
+fn subs_key_status() -> SubsStatus {
+    let has = |k: &str| Keychain.get(k).is_some_and(|v| !v.is_empty());
+    SubsStatus { opensubtitles: has(SUBS_KEY), subdl: has(SUBDL_KEY) }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SubHitDto {
+    provider: String,
     file_id: i64,
+    link: String,
     language: String,
     release: String,
     downloads: i64,
     hearing_impaired: bool,
 }
 
+#[derive(Serialize)]
+struct SubsFound {
+    hits: Vec<SubHitDto>,
+    errors: Vec<String>,
+}
+
+/// Ask every provider that has a key; one failing never hides what the others found.
 #[tauri::command]
-async fn subs_search(title: String, year: Option<i32>, kind: String, season: Option<u32>, episode: Option<u32>, languages: String) -> std::result::Result<Vec<SubHitDto>, String> {
+async fn subs_search(title: String, year: Option<i32>, kind: String, season: Option<u32>, episode: Option<u32>, languages: String) -> std::result::Result<SubsFound, String> {
     blocking(move || {
-        let key = Keychain.get(SUBS_KEY).unwrap_or_default();
-        let hits = tally_core::subs::search(&key, &tally_core::subs::Query { title, year, kind, season, episode, languages })?;
-        Ok(hits.into_iter().map(|h| SubHitDto { file_id: h.file_id, language: h.language, release: h.release, downloads: h.downloads, hearing_impaired: h.hearing_impaired }).collect())
+        let q = tally_core::subs::Query { title, year, kind, season, episode, languages };
+        let mut hits = Vec::new();
+        let mut errors = Vec::new();
+        let mut asked = 0;
+        if let Some(k) = Keychain.get(SUBS_KEY).filter(|k| !k.is_empty()) {
+            asked += 1;
+            match tally_core::subs::search_os(&k, &q) { Ok(h) => hits.extend(h), Err(e) => errors.push(e.to_string()) }
+        }
+        if let Some(k) = Keychain.get(SUBDL_KEY).filter(|k| !k.is_empty()) {
+            asked += 1;
+            match tally_core::subs::search_subdl(&k, &q) { Ok(h) => hits.extend(h), Err(e) => errors.push(e.to_string()) }
+        }
+        if asked == 0 {
+            return Err(Error::Account("add a subtitle API key in Settings first".into()));
+        }
+        hits.sort_by(|a, b| b.downloads.cmp(&a.downloads));
+        let hits = hits.into_iter().map(|h| SubHitDto { provider: h.provider, file_id: h.file_id, link: h.link, language: h.language, release: h.release, downloads: h.downloads, hearing_impaired: h.hearing_impaired }).collect();
+        Ok(SubsFound { hits, errors })
     })
     .await
 }
 
 /// Download (or reuse the cached copy of) one subtitle; returns where it is on this computer.
 #[tauri::command]
-async fn subs_download(app: tauri::AppHandle, file_id: i64) -> std::result::Result<String, String> {
+async fn subs_download(app: tauri::AppHandle, provider: String, file_id: i64, link: String) -> std::result::Result<String, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("subs");
     blocking(move || {
-        let key = Keychain.get(SUBS_KEY).unwrap_or_default();
-        Ok(tally_core::subs::download(&key, file_id, &dir)?.to_string_lossy().into_owned())
+        let path = if provider == "subdl" {
+            tally_core::subs::download_subdl(&link, &dir)?
+        } else {
+            let key = Keychain.get(SUBS_KEY).unwrap_or_default();
+            tally_core::subs::download_os(&key, file_id, &dir)?
+        };
+        Ok(path.to_string_lossy().into_owned())
     })
     .await
 }
@@ -913,6 +975,7 @@ pub fn run() {
             hq_available,
             hq_play,
             hq_stop,
+            open_help_page,
             subs_key_set,
             subs_key_status,
             subs_search,

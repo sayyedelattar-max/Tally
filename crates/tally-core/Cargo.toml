@@ -13,3 +13,4 @@ thiserror = "2.0.21"
 ureq = "3.5.2"
 url = "2"
 flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
