@@ -115,6 +115,11 @@
 
   <section>
     <h2 class="display">{t('set.playback')}</h2>
+    <SettingRow label={t('set.preview')} desc={t('set.previewDesc')}>
+      <div class="seg" role="group" aria-label={t('set.preview')}>
+        {#each ['auto', 'click', 'off'] as m}<button class:on={ui.settings.preview === m} onclick={() => (ui.settings.preview = m)}>{t('preview.' + m)}</button>{/each}
+      </div>
+    </SettingRow>
     <SettingRow label={t('set.format')} desc={t('set.formatDesc')}>
       <div class="seg" role="group" aria-label={t('set.format')}>
         <button class:on={ui.settings.format === 'ts'} onclick={() => (ui.settings.format = 'ts')}>MPEG-TS</button>

@@ -7,6 +7,7 @@
   import { qGet, qSet, autoSet } from '../lib/quality';
   import { api, type Alt, type Chan, type Group } from '../lib/backend';
   import { artFor } from '../lib/art';
+  import MiniPreview from '../components/MiniPreview.svelte';
 
   const PAGE = 100;
 
@@ -76,7 +77,7 @@
   });
   const gList = $derived<GEntry[]>(merged && view.fold && view.lines && !editGroups ? gFolded : groups);
   const membersOf = (name: string) => (merged && view.fold && view.lines && !editGroups ? gFolded.find((g) => g.name === name)?.members ?? null : null);
-  function setMerged(v: boolean) { merged = v; if (!v && group && group !== FAV && !groups.some((g) => g.name === group)) group = ''; }
+  function setMerged(v: boolean) { merged = v; if (!v && group && group !== FAV && group !== REC && !groups.some((g) => g.name === group)) group = ''; }
   function asRow(m: { key: string; name: string; selected?: number; variants: { channel: Chan; label: string; score: number; hevc: boolean }[] }): Chan {
     const alts: Alt[] = m.variants.map((v) => ({ chan: v.channel, label: v.label, score: v.score, hevc: v.hevc }));
     const want = qGet(m.key);
@@ -109,10 +110,12 @@
   let ticket = 0;
 
   const FAV = '\u0000favorites';
+  const REC = '\u0000recent';
   let favCount = $state(0);
   let dragId = $state<number | null>(null);
   let overId = $state<number | null>(null);
   const inFav = $derived(group === FAV);
+  const inRec = $derived(group === REC);
 
   const total = $derived(groups.reduce((n, g) => n + g.count, 0));
 
@@ -122,6 +125,16 @@
     loading = true;
     error = '';
     try {
+      if (inRec) {
+        const h = await api.home();
+        if (mine !== ticket) return;
+        const list = merged && view.lines ? h.recentMerged.map(asRow) : h.recentLive;
+        const needle = q.trim().toLowerCase();
+        rows = needle ? list.filter((c) => c.name.toLowerCase().includes(needle)) : list;
+        next = null;
+        soff = null;
+        return;
+      }
       if (inFav && merged && view.lines) {
         const list = (await api.favMerged()).map(asRow);
         if (mine !== ticket) return;
@@ -335,9 +348,42 @@
     stage(moveBlock(rows, [i], n));
   }
 
-  function open(i: number) {
+  // ---- live preview beside the list (wide windows only; Settings: off / automatic / on click)
+  let wide = $state(typeof matchMedia === 'function' ? matchMedia('(min-width: 1240px)').matches : false);
+  $effect(() => {
+    const mq = matchMedia('(min-width: 1240px)');
+    const f = () => (wide = mq.matches);
+    mq.addEventListener('change', f);
+    return () => mq.removeEventListener('change', f);
+  });
+  const pmode = $derived((ui.settings.preview as string) ?? 'auto');
+  const previewOn = $derived(wide && pmode !== 'off' && !selecting && !editGroups);
+  let pv = $state<Chan | null>(null);
+  let pvTimer: ReturnType<typeof setTimeout>;
+  // keyboard focus / arrows: wait half a second so passing over channels never opens streams
+  function focusRow(c: Chan) {
+    if (!previewOn || pmode !== 'auto') return;
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(() => (pv = c), 500);
+  }
+  $effect(() => () => clearTimeout(pvTimer));
+  $effect(() => { if (!previewOn || ui.rplay) pv = null; });
+
+  function openFull(c: Chan) {
+    clearTimeout(pvTimer);
+    const i = rows.findIndex((r) => r.id === c.id);
+    ui.rplay = i >= 0 ? { list: [...rows], index: i } : { list: [c], index: 0 };
+  }
+  function open(i: number, e?: MouseEvent) {
     if (selecting) return;
-    ui.rplay = { list: [...rows], index: i };
+    const c = rows[i];
+    // first click (or a mouse click) shows the picture; a second click on the same channel, or Enter, goes full screen
+    if (previewOn && e && e.detail > 0 && pv?.id !== c.id) {
+      clearTimeout(pvTimer);
+      pv = c;
+      return;
+    }
+    openFull(c);
   }
 
   // ---- the user's own order of favourites
@@ -391,7 +437,7 @@
     <button class="btn primary" onclick={() => go('playlists')}><Icon name="plus" size={18} /> {t('pl.add')}</button>
   </div>
 {:else}
-  <div class="wrap" class:ed={editGroups}>
+  <div class="wrap" class:ed={editGroups} class:pvon={previewOn}>
     <aside class="groups" aria-label={t('real.groups')}>
       <div class="ghead"><b>{t('real.groups')}</b>{#if editGroups}<span class="hbtns"><button class="btn sm" onclick={cancelGroups}>{t('common.cancel')}</button><button class="btn sm primary" onclick={saveGroups}>{t('common.save')}</button></span>{:else}<button class="btn editg" onclick={startGroups}><Icon name="sliders" size={16} /> {t('ord.editGroups')}</button>{/if}</div>
       {#if editGroups}
@@ -407,6 +453,7 @@
         </div>
       {/if}
       <button class="g" class:on={inFav} onclick={() => (group = FAV)}><span class="gn"><Icon name="star" size={15} filled /> {t('fav.title')}</span><span class="mono muted">{favCount}</span></button>
+      <button class="g" class:on={inRec} onclick={() => (group = REC)}><span class="gn"><Icon name="clock" size={15} /> {t('rec.title')}</span></button>
       <button class="g" class:on={group === ''} onclick={() => (group = '')}><span>{t('common.all')}</span><span class="mono muted">{total}</span></button>
       {#each gList as g, gi (g.name)}
         <div class="grow" class:dim={g.hidden} class:gover={gOver === g.name && gDrag !== g.name} class:gdrag={gDrag === g.name}
@@ -436,7 +483,7 @@
         <div class="obar" role="status"><span>{t('ord.unsaved')}</span><span class="sp"></span><button class="btn sm" onclick={cancelOrder}>{t('common.cancel')}</button><button class="btn sm primary" onclick={saveOrder}>{t('common.save')}</button></div>
       {/if}
       <div class="tools">
-        {#if !inFav}
+        {#if !inFav && !inRec}
           <div class="seg" role="group" aria-label={t('ord.sort')}>
             {#each ['provider', 'az', 'mine'] as m}
               <button class:on={mode === m} onclick={() => setMode(m as Mode)}>{t('ord.' + m)}</button>
@@ -444,13 +491,13 @@
           </div>
           <button class="btn" aria-pressed={showHidden} class:on={showHidden} onclick={() => (showHidden = !showHidden)}>{t('ord.showHidden')}</button>
         {/if}
-        {#if !inFav}<div class="seg" role="group" aria-label={t('mrg.view')} title={t('mrg.tip')}>
+        {#if !inFav && !inRec}<div class="seg" role="group" aria-label={t('mrg.view')} title={t('mrg.tip')}>
           <button class:on={merged} onclick={() => setMerged(true)}>{t('mrg.channels')}</button>
           <button class:on={!merged} onclick={() => setMerged(false)}>{t('mrg.provider')}</button>
         </div>{/if}
         <button class="btn sel" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelect() : (selecting = true))}><Icon name="check" size={16} /> {selecting ? t('sel.done2') : t('sel.start')}</button>
       </div>
-      {#if !inFav}
+      {#if !inFav && !inRec}
         {#if mode === 'mine' && group === '' && !q.trim()}<p class="hint muted">{t('ord.pickGroup')}</p>{/if}
       {/if}
 
@@ -473,7 +520,7 @@
             {#if selecting}<button class="chk" class:on={isSel(c.id)} role="checkbox" aria-checked={isSel(c.id)} aria-label={c.name} onclick={(e) => toggleSel(i, e.shiftKey)}>{#if isSel(c.id)}<Icon name="check" size={16} />{/if}</button>{/if}
             {#if canSort}<span class="grip" title={t('fav.drag')} aria-hidden="true"><Icon name="grid" size={18} /></span>{/if}
             {#if orderable && !selecting}<input class="posin" type="number" min="1" value={i + 1} aria-label={t('ord.pos')} onchange={(e) => setRowPos(i, e.currentTarget.value)} />{/if}
-            <button class="row" data-row={c.id} onclick={(e) => (selecting ? toggleSel(i, e.shiftKey) : open(i))} onkeydown={(e) => rowKey(e, i)}>
+            <button class="row" data-row={c.id} onclick={(e) => (selecting ? toggleSel(i, e.shiftKey) : open(i, e))} onfocus={() => focusRow(c)} onkeydown={(e) => rowKey(e, i)}>
               {#if !(orderable && !selecting)}<span class="num mono">{i + 1}</span>{/if}
               <span class="logo" style="background:{a.bg};color:{a.ink}">
                 {#if c.logo}<img src={c.logo} alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />{/if}
@@ -500,13 +547,13 @@
               <button class="mv" disabled={i === 0} aria-label={t('fav.up')} onclick={() => nudge(i, -1)}><span class="up"><Icon name="down" size={18} /></span></button>
               <button class="mv" disabled={i === rows.length - 1} aria-label={t('fav.down')} onclick={() => nudge(i, 1)}><Icon name="down" size={18} /></button>
             {/if}
-            {#if !inFav}<button class="mv" aria-pressed={!!c.hidden} aria-label={c.hidden ? t('ord.unhide') : t('ord.hide')} title={c.hidden ? t('ord.unhide') : t('ord.hide')} onclick={() => hide(c)}><Icon name="eyeoff" size={18} /></button>{/if}
+            {#if !inFav && !inRec}<button class="mv" aria-pressed={!!c.hidden} aria-label={c.hidden ? t('ord.unhide') : t('ord.hide')} title={c.hidden ? t('ord.unhide') : t('ord.hide')} onclick={() => hide(c)}><Icon name="eyeoff" size={18} /></button>{/if}
             <button class="star" class:on={c.fav} aria-pressed={c.fav} aria-label={t('live.favorite')} onclick={() => fav(c)}><Icon name="star" size={18} filled={c.fav} /></button>
           </li>
         {/each}
       </ul>
 
-      {#if !rows.length && !loading && !error}<p class="empty">{inFav && !q.trim() ? t('fav.empty') : t('real.noMatch')}</p>{/if}
+      {#if !rows.length && !loading && !error}<p class="empty">{inFav && !q.trim() ? t('fav.empty') : inRec && !q.trim() ? t('rec.empty') : t('real.noMatch')}</p>{/if}
       {#if selecting}
         <div class="actbar" role="toolbar" aria-label={t('sel.bar')}>
           <b class="cnt">{sel.length ? t('sel.count').replace('{n}', String(sel.length)) : t('sel.hint')}</b>
@@ -535,6 +582,12 @@
       {/if}
       <div bind:this={sentinel} class="end mono muted">{#if loading}…{:else if hasMore}<button class="btn" onclick={() => load(false)}>{t('real.loadMore')}</button>{/if}</div>
     </section>
+    {#if previewOn}
+      <div class="pvcol">
+        {#if pv}{#key pv.id}<MiniPreview chan={pv} onopen={() => pv && openFull(pv)} />{/key}
+        {:else}<p class="pvempty muted">{t('pv.empty')}</p>{/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -542,6 +595,9 @@
   .none { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; padding: 40px 0; }
   .none h2 { font-size: 32px; }
   .wrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .wrap.pvon { grid-template-columns: 250px minmax(0, 1fr) minmax(300px, 400px); }
+  .pvcol { position: sticky; top: 0; align-self: start; }
+  .pvempty { padding: 40px 12px; text-align: center; border: 1.5px dashed var(--line-2); border-radius: 18px; font-size: 14px; line-height: 1.6; }
   .groups { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; max-height: calc(100dvh - 140px); overflow-y: auto; padding-inline-end: 6px; }
   .g { display: flex; justify-content: space-between; gap: 10px; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; text-align: start; }
   .gn { display: inline-flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

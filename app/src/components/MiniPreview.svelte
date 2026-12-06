@@ -1,0 +1,80 @@
+<script lang="ts">
+  // A small live picture beside the channel list. It is muted, uses the lightest quality on offer,
+  // and closes its stream as soon as it is replaced or the page is left, so it never holds a
+  // second connection of the provider's subscription while a channel is open full screen.
+  import mpegts from 'mpegts.js';
+  import Icon from './Icon.svelte';
+  import { t } from '../lib/store.svelte';
+  import { api, type Chan } from '../lib/backend';
+
+  let { chan, onopen }: { chan: Chan; onopen: () => void } = $props();
+
+  let video: HTMLVideoElement | undefined = $state();
+  let st = $state<'loading' | 'playing' | 'error'>('loading');
+  let muted = $state(true);
+  let ts: ReturnType<typeof mpegts.createPlayer> | null = null;
+  let ticket = 0;
+
+  // the lightest picture of a channel that has several qualities
+  const lightest = (c: Chan): Chan => {
+    const a = (c.alts ?? []).filter((x) => !x.hevc).sort((x, y) => x.score - y.score)[0];
+    return a ? a.chan : c;
+  };
+  function stop() {
+    try { ts?.destroy(); } catch {}
+    ts = null;
+    if (video) { video.removeAttribute('src'); video.load(); }
+  }
+  $effect(() => {
+    const c = lightest(chan);
+    if (!video) return;
+    const mine = ++ticket;
+    stop();
+    st = 'loading';
+    (async () => {
+      try {
+        const { url } = await api.play(c.id);
+        if (mine !== ticket || !video || !mpegts.isSupported()) return;
+        const p = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: `${url}?lead=3` }, { enableWorker: true, enableStashBuffer: true, stashInitialSize: 384, liveBufferLatencyChasing: true });
+        p.on(mpegts.Events.ERROR, () => { if (mine === ticket) st = 'error'; });
+        ts = p;
+        p.attachMediaElement(video);
+        p.load();
+        p.play()?.catch?.(() => {});
+      } catch { if (mine === ticket) st = 'error'; }
+    })();
+    return () => { ticket++; stop(); };
+  });
+</script>
+
+<aside class="pv" aria-label={t('pv.title')}>
+  <div class="scr">
+    <video bind:this={video} {muted} playsinline onplaying={() => (st = 'playing')} onwaiting={() => st === 'playing' && (st = 'loading')}></video>
+    {#if st !== 'playing'}
+      <div class="cover">{#if st === 'error'}<span>{t('pv.error')}</span>{:else}<span class="spin"></span>{/if}</div>
+    {/if}
+    <button class="hit" onclick={onopen} aria-label={t('pv.full')}></button>
+    <button class="mute" onclick={() => (muted = !muted)} aria-label={muted ? t('player.unmute') : t('player.mute')} aria-pressed={!muted}><Icon name={muted ? 'volumeOff' : 'volume'} size={18} /></button>
+  </div>
+  <div class="inf">
+    <b>{chan.name}</b>
+    <span class="muted">{chan.group}</span>
+    <button class="btn primary" onclick={onopen}><Icon name="expand" size={16} /> {t('pv.full')}</button>
+    <p class="muted hint">{t('pv.hint')}</p>
+  </div>
+</aside>
+
+<style>
+  .pv { position: sticky; top: 0; display: flex; flex-direction: column; gap: 14px; }
+  .scr { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 18px 40px -16px rgb(0 0 0 / 0.7); }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .cover { position: absolute; inset: 0; display: grid; place-items: center; background: #000; color: rgba(255, 255, 255, 0.7); font-size: 13px; text-align: center; padding: 12px; }
+  .hit { position: absolute; inset: 0; cursor: pointer; }
+  .mute { position: absolute; inset-block-end: 8px; inset-inline-end: 8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgb(0 0 0 / 0.55); backdrop-filter: blur(8px); z-index: 2; }
+  .inf { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .inf b { font-size: 18px; font-weight: 650; }
+  .inf .btn { margin-top: 6px; }
+  .hint { font-size: 12.5px; line-height: 1.5; }
+  .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: pvs 0.9s linear infinite; }
+  @keyframes pvs { to { transform: rotate(360deg); } }
+</style>
