@@ -175,6 +175,51 @@ async fn playlist_save_m3u(
     .await
 }
 
+#[derive(Serialize)]
+struct XtreamLoginDto {
+    host: String,
+    user: String,
+    pass: String,
+}
+
+#[derive(Serialize)]
+struct LinksDto {
+    m3u: Option<String>,
+    epg: Option<String>,
+    xtream: Option<XtreamLoginDto>,
+}
+
+/// The addresses and login of a playlist, only when the user opens the "move or copy" panel.
+#[tauri::command]
+async fn playlist_links(lib: Lib<'_>, id: String, output: String, plus: bool) -> std::result::Result<LinksDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || {
+        let l = lib.links(&id, &output, plus)?;
+        Ok(LinksDto { m3u: l.m3u, epg: l.epg, xtream: l.xtream.map(|x| XtreamLoginDto { host: x.host, user: x.user, pass: x.pass }) })
+    })
+    .await
+}
+
+/// Save the playlist as an .m3u file in the Downloads folder; returns where it went.
+#[tauri::command]
+async fn playlist_export_file(app: tauri::AppHandle, lib: Lib<'_>, id: String, output: String, plus: bool) -> std::result::Result<String, String> {
+    let dir = app.path().download_dir().or_else(|_| app.path().app_data_dir()).map_err(|e| e.to_string())?;
+    let lib = lib.inner().clone();
+    blocking(move || Ok(lib.export_file(&id, &dir, &output, plus)?.to_string_lossy().into_owned())).await
+}
+
+#[tauri::command]
+async fn playlist_to_xtream(lib: Lib<'_>, id: String) -> std::result::Result<PlaylistDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || Ok(lib.to_xtream(&id)?.into())).await
+}
+
+#[tauri::command]
+async fn playlist_to_m3u(lib: Lib<'_>, id: String, output: String, plus: bool) -> std::result::Result<PlaylistDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || Ok(lib.to_m3u(&id, &output, plus)?.into())).await
+}
+
 #[tauri::command]
 async fn playlist_refresh(lib: Lib<'_>, id: String) -> std::result::Result<PlaylistDto, String> {
     let lib = lib.inner().clone();
@@ -956,6 +1001,10 @@ pub fn run() {
             playlists_list,
             playlist_save,
             playlist_save_m3u,
+            playlist_links,
+            playlist_export_file,
+            playlist_to_xtream,
+            playlist_to_m3u,
             playlist_refresh,
             playlist_auto_refresh,
             playlist_remove,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import PlaylistForm from '../components/PlaylistForm.svelte';
+  import PlaylistConvert from '../components/PlaylistConvert.svelte';
   import { ui, t, toast, loadRegistry, go } from '../lib/store.svelte';
   import { api, expiry, type PlaylistInfo } from '../lib/backend';
 
@@ -8,6 +9,8 @@
   let busyId = $state('');
   let confirmId = $state('');
   let failure = $state('');
+  let convId = $state('');
+  const converting = $derived(ui.real.items.find((p) => p.id === convId) ?? null);
 
   const editing = $derived(ui.real.items.find((p) => p.id === form) ?? null);
   const when = (s: number) => new Date(s * 1000).toLocaleString(ui.lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -49,6 +52,8 @@
   {#key editing.id}<PlaylistForm {editing} ondone={() => (form = 'none')} oncancel={() => (form = 'none')} />{/key}
 {/if}
 
+{#if converting}{#key converting.id}<PlaylistConvert pl={converting} onclose={() => (convId = '')} />{/key}{/if}
+
 {#if failure}<p class="err" role="alert">{failure}</p>{/if}
 
 {#if ui.real.loaded && !ui.real.items.length && form === 'none'}
@@ -84,6 +89,7 @@
         {#if !isActive}<button class="btn primary" disabled={!!busyId} onclick={() => use(p)}>{t('pl.switch')}</button>{/if}
         <button class="btn" disabled={!!busyId} onclick={() => refresh(p)}><Icon name="refresh" size={16} /> {busyId === p.id ? t('pl.refreshing') : t('pl.refresh')}</button>
         <button class="btn" disabled={!!busyId} onclick={() => { form = p.id; confirmId = ''; }}><Icon name="sliders" size={16} /> {t('pl.edit')}</button>
+        <button class="btn" disabled={!!busyId} onclick={() => { convId = p.id; confirmId = ''; window.scrollTo?.({ top: 0 }); }}><Icon name="list" size={16} /> {t('cv.open')}</button>
         <button class="btn danger" disabled={!!busyId} onclick={() => remove(p)}><Icon name="trash" size={16} /> {confirmId === p.id ? t('pl.confirmRemove') : t('pl.remove')}</button>
       </div>
       {#if isActive}<button class="link" onclick={() => go('live')}>{t('real.openLive')} <Icon name="chevron" size={16} flip /></button>{/if}

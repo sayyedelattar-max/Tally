@@ -38,6 +38,22 @@ pub struct PlaylistMeta {
     pub kind: String,
 }
 
+/// An Xtream login (server, user, password).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XtreamLogin {
+    pub host: String,
+    pub user: String,
+    pub pass: String,
+}
+
+/// What can be copied or exported from a playlist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Links {
+    pub m3u: Option<String>,
+    pub epg: Option<String>,
+    pub xtream: Option<XtreamLogin>,
+}
+
 /// Where an M3U list comes from.
 pub enum M3uSource {
     Url(String),
@@ -311,6 +327,90 @@ impl Library {
         Ok(meta)
     }
 
+    /// The addresses and login behind a playlist, so the user can copy them or move to another app.
+    /// `output` is `ts`, `m3u8` or empty (provider default); `plus` asks for the full list with logos and groups.
+    pub fn links(&self, id: &str, output: &str, plus: bool) -> Result<Links> {
+        let (_, items) = self.read()?;
+        let m = items.into_iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
+        let secret = self.secrets.get(id);
+        if m.kind == "m3u" {
+            let epg = self.secrets.get(&format!("{id}:epg"));
+            let url = secret.filter(|s| s != "file");
+            let xtream = url.as_deref().and_then(|u| match crate::source::classify(u) {
+                Ok(crate::source::Link::Xtream { host, user, pass }) => Some(XtreamLogin { host, user, pass }),
+                _ => None,
+            });
+            return Ok(Links { m3u: url, epg, xtream });
+        }
+        let pass = secret.ok_or_else(|| Error::Account("the saved password is missing; edit the playlist and enter it again".into()))?;
+        let base = m.host.trim_end_matches('/');
+        let base = if base.contains("://") { base.to_string() } else { format!("http://{base}") };
+        let mut get = url::Url::parse(&format!("{base}/get.php")).map_err(|_| Error::Account("the saved server address is not valid".into()))?;
+        {
+            let mut q = get.query_pairs_mut();
+            q.append_pair("username", &m.user).append_pair("password", &pass).append_pair("type", if plus { "m3u_plus" } else { "m3u" });
+            if !output.is_empty() {
+                q.append_pair("output", output);
+            }
+        }
+        let mut epg = url::Url::parse(&format!("{base}/xmltv.php")).map_err(|_| Error::Account("the saved server address is not valid".into()))?;
+        epg.query_pairs_mut().append_pair("username", &m.user).append_pair("password", &pass);
+        Ok(Links { m3u: Some(get.to_string()), epg: Some(epg.to_string()), xtream: Some(XtreamLogin { host: m.host.clone(), user: m.user.clone(), pass }) })
+    }
+
+    /// Write the playlist as an `.m3u` file into `dir` and return its path.
+    pub fn export_file(&self, id: &str, dir: &Path, output: &str, plus: bool) -> Result<PathBuf> {
+        let (_, items) = self.read()?;
+        let m = items.into_iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
+        let safe: String = m.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
+        let safe = safe.trim();
+        let name = if safe.is_empty() { "playlist" } else { safe };
+        std::fs::create_dir_all(dir)?;
+        let mut path = dir.join(format!("{name}.m3u"));
+        let mut n = 1;
+        while path.exists() {
+            n += 1;
+            path = dir.join(format!("{name} ({n}).m3u"));
+        }
+        let tmp = path.with_extension("part");
+        let links = self.links(id, output, plus)?;
+        match links.m3u {
+            Some(url) => {
+                let mut rd = crate::source::open(&url)?;
+                let mut out = std::fs::File::create(&tmp)?;
+                std::io::copy(&mut rd, &mut out)?;
+            }
+            None => {
+                std::fs::copy(self.list_path(id), &tmp)?;
+            }
+        }
+        std::fs::rename(&tmp, &path)?;
+        Ok(path)
+    }
+
+    /// Make an Xtream account out of an M3U list whose link carries the login (a `get.php?username=…` address).
+    pub fn to_xtream(&self, id: &str) -> Result<PlaylistMeta> {
+        let (_, items) = self.read()?;
+        let m = items.iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
+        let name = m.name.clone();
+        let Some(x) = self.links(id, "", true)?.xtream.filter(|_| m.kind == "m3u") else {
+            return Err(Error::Account("this list's address does not contain an Xtream login, so it cannot be turned into an Xtream account".into()));
+        };
+        self.save(None, &name, &x.host, &x.user, Some(&x.pass))
+    }
+
+    /// Add a plain M3U list that points at an Xtream account's `get.php` address (a lighter list without movies and series).
+    pub fn to_m3u(&self, id: &str, output: &str, plus: bool) -> Result<PlaylistMeta> {
+        let (_, items) = self.read()?;
+        let m = items.iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
+        if m.kind == "m3u" {
+            return Err(Error::Account("this is already an M3U list".into()));
+        }
+        let name = format!("{} (M3U)", m.name);
+        let url = self.links(id, output, plus)?.m3u.ok_or_else(|| Error::Account("no address to use".into()))?;
+        self.save_m3u(None, &name, Some(M3uSource::Url(url)), None)
+    }
+
     fn read_saved_m3u(&self, id: &str) -> Result<Vec<crate::Channel>> {
         match self.secrets.get(id) {
             Some(s) if s == "file" => crate::source::read_m3u(std::io::BufReader::new(std::fs::File::open(self.list_path(id))?)),
@@ -504,6 +604,35 @@ mod tests {
         assert_eq!(lib.list().unwrap().0.as_deref(), Some(a.id.as_str()));
         assert!(secrets.get(&c.id).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn links_and_conversions() {
+        let host = panel();
+        let dir = tmp("conv");
+        let lib = Library::new(&dir, Box::new(Mem::default()));
+        let a = lib.save(None, "Home", &host, "u", Some("secret")).unwrap();
+        let l = lib.links(&a.id, "ts", true).unwrap();
+        let m3u = l.m3u.unwrap();
+        assert!(m3u.contains("/get.php?") && m3u.contains("username=u") && m3u.contains("password=secret") && m3u.contains("type=m3u_plus") && m3u.contains("output=ts"));
+        assert!(l.epg.unwrap().contains("/xmltv.php?username=u&password=secret"));
+        assert_eq!(l.xtream.unwrap().pass, "secret");
+        assert!(!lib.links(&a.id, "", false).unwrap().m3u.unwrap().contains("output="));
+        // an Xtream account cannot be "converted" to Xtream, an M3U text list has no login to convert
+        assert!(lib.to_xtream(&a.id).is_err());
+        let text = "#EXTM3U\n#EXTINF:-1,One\nhttp://s/1.m3u8\n";
+        let t = lib.save_m3u(None, "Pasted", Some(M3uSource::Text(text.into())), None).unwrap();
+        assert!(lib.to_xtream(&t.id).is_err());
+        assert!(lib.links(&t.id, "", true).unwrap().m3u.is_none());
+        assert!(lib.to_m3u(&t.id, "", true).is_err());
+        // a list saved from a text file exports as a file
+        let out = tmp("conv-out");
+        let f = lib.export_file(&t.id, &out, "", true).unwrap();
+        assert!(std::fs::read_to_string(&f).unwrap().contains("One"));
+        let f2 = lib.export_file(&t.id, &out, "", true).unwrap();
+        assert_ne!(f, f2);
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&out);
     }
 
     #[test]

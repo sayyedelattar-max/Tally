@@ -4,7 +4,7 @@
 use crate::m3u::parse_m3u;
 use crate::model::Channel;
 use crate::{Error, Result};
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::time::Duration;
 
 const AGENTS: [&str; 3] = ["VLC/3.0.20 LibVLC/3.0.20", "IPTVSmartersPro", "okhttp/4.12.0"];

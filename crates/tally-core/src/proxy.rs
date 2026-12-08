@@ -11,8 +11,6 @@
 
 use crate::{Error, Result};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -46,14 +44,10 @@ fn stream_agent() -> ureq::Agent {
 }
 
 fn random_hex() -> String {
-    let mut out = String::new();
-    for i in 0..2u64 {
-        let mut h = RandomState::new().build_hasher();
-        h.write_u64(i);
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-        out.push_str(&format!("{:016x}", h.finish()));
-    }
-    out
+    // 128 bits from the operating system's secure generator
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("the system random generator is unavailable");
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 impl Proxy {
