@@ -90,6 +90,7 @@
     {#if isM3u && links?.xtream}<button class="btn primary" disabled={!!busy} onclick={toXtream}>{t('cv.toX')}</button>{/if}
     {#if !isM3u}<button class="btn" disabled={!!busy} onclick={toM3u}>{t('cv.toM3u')}</button>{/if}
   </div>
+  {#if !isM3u}<p class="warn">{t('cv.hint')}</p>{/if}
   {#if saved}<p class="ok" role="status">{t('cv.savedTo')} <span class="mono ltr">{saved}</span></p>{/if}
   {#if err}<p class="err" role="alert">{err}</p>{/if}
   <p class="warn">{t('cv.warn')}</p>

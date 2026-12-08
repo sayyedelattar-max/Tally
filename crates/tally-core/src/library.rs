@@ -38,6 +38,50 @@ pub struct PlaylistMeta {
     pub kind: String,
 }
 
+fn write_m3u_header(out: &mut impl std::io::Write) -> std::io::Result<()> {
+    writeln!(out, "#EXTM3U")
+}
+
+fn attr(v: &str) -> String {
+    v.replace(['"', '\r', '\n'], " ")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_m3u_entry(out: &mut impl std::io::Write, name: &str, group: &str, logo: &str, tvg_id: &str, number: Option<i64>, url: &str, full: bool) -> std::io::Result<()> {
+    let name = name.replace(['\r', '\n'], " ");
+    if full {
+        let mut line = String::from("#EXTINF:-1");
+        if !tvg_id.is_empty() {
+            line.push_str(&format!(" tvg-id=\"{}\"", attr(tvg_id)));
+        }
+        line.push_str(&format!(" tvg-name=\"{}\"", attr(&name)));
+        if !logo.is_empty() {
+            line.push_str(&format!(" tvg-logo=\"{}\"", attr(logo)));
+        }
+        if let Some(n) = number.filter(|n| *n > 0) {
+            line.push_str(&format!(" tvg-chno=\"{n}\""));
+        }
+        if !group.is_empty() {
+            line.push_str(&format!(" group-title=\"{}\"", attr(group)));
+        }
+        writeln!(out, "{line},{name}")?;
+    } else {
+        writeln!(out, "#EXTINF:-1,{name}")?;
+    }
+    writeln!(out, "{url}")
+}
+
+/// Give a stream address the requested container (`ts` or `m3u8`); empty keeps it as saved.
+fn with_ext(url: &str, output: &str) -> String {
+    if output.is_empty() {
+        return url.to_string();
+    }
+    let (head, last) = url.rsplit_once('/').unwrap_or(("", url));
+    let stem = last.split(['?', '#']).next().unwrap_or(last);
+    let stem = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem);
+    if head.is_empty() { format!("{stem}.{output}") } else { format!("{head}/{stem}.{output}") }
+}
+
 /// An Xtream login (server, user, password).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XtreamLogin {
@@ -358,6 +402,14 @@ impl Library {
         Ok(Links { m3u: Some(get.to_string()), epg: Some(epg.to_string()), xtream: Some(XtreamLogin { host: m.host.clone(), user: m.user.clone(), pass }) })
     }
 
+    fn client_for(&self, m: &PlaylistMeta) -> Result<Option<XtreamClient>> {
+        if m.kind == "m3u" {
+            return Ok(None);
+        }
+        let pass = self.secrets.get(&m.id).ok_or_else(|| Error::Account("the saved password is missing; edit the playlist and enter it again".into()))?;
+        Ok(Some(XtreamClient::new(&m.host, &m.user, &pass)))
+    }
+
     /// Write the playlist as an `.m3u` file into `dir` and return its path.
     pub fn export_file(&self, id: &str, dir: &Path, output: &str, plus: bool) -> Result<PathBuf> {
         let (_, items) = self.read()?;
@@ -373,16 +425,46 @@ impl Library {
             path = dir.join(format!("{name} ({n}).m3u"));
         }
         let tmp = path.with_extension("part");
-        let links = self.links(id, output, plus)?;
-        match links.m3u {
-            Some(url) => {
-                let mut rd = crate::source::open(&url)?;
-                let mut out = std::fs::File::create(&tmp)?;
-                std::io::copy(&mut rd, &mut out)?;
+        if m.kind == "m3u" {
+            match self.links(id, output, plus)?.m3u {
+                Some(url) => {
+                    let mut rd = crate::source::open(&url)?;
+                    let mut out = std::fs::File::create(&tmp)?;
+                    std::io::copy(&mut rd, &mut out)?;
+                }
+                None => {
+                    std::fs::copy(self.list_path(id), &tmp)?;
+                }
             }
-            None => {
-                std::fs::copy(self.list_path(id), &tmp)?;
+        } else {
+            // Built from the list already on this computer, so it works even when the provider
+            // does not serve `get.php`, and the result matches exactly what the app shows.
+            let store = Store::open(&self.db_path(id))?;
+            let mut out = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+            write_m3u_header(&mut out)?;
+            let mut cursor = None;
+            loop {
+                let rows = store.channels_after(cursor, 2000)?;
+                let Some(last) = rows.last() else { break };
+                cursor = Some((last.number.unwrap_or(0), last.id));
+                for r in &rows {
+                    write_m3u_entry(&mut out, &r.name, &r.group, &r.logo, &r.tvg_id, r.number, &with_ext(&r.url, output), plus)?;
+                }
             }
+            if let Some(client) = self.client_for(&m)? {
+                let mut offset = 0;
+                loop {
+                    let page = store.titles_in("movie", None, offset, 2000)?;
+                    if page.is_empty() {
+                        break;
+                    }
+                    offset += page.len();
+                    for t in &page {
+                        write_m3u_entry(&mut out, &t.name, &format!("Movies | {}", t.group), &t.poster, "", None, &client.movie_url(&t.ext_id, &t.ext), plus)?;
+                    }
+                }
+            }
+            std::io::Write::flush(&mut out)?;
         }
         std::fs::rename(&tmp, &path)?;
         Ok(path)
@@ -625,6 +707,16 @@ mod tests {
         assert!(lib.to_xtream(&t.id).is_err());
         assert!(lib.links(&t.id, "", true).unwrap().m3u.is_none());
         assert!(lib.to_m3u(&t.id, "", true).is_err());
+        // an Xtream account exports from the local list, with the requested stream format, no get.php needed
+        let xo = tmp("conv-x");
+        let xf = lib.export_file(&a.id, &xo, "m3u8", true).unwrap();
+        let body = std::fs::read_to_string(&xf).unwrap();
+        assert!(body.starts_with("#EXTM3U"));
+        assert!(body.contains("group-title=\"News\"") && body.contains(",Harbor News"));
+        assert!(body.lines().any(|l| l.ends_with(".m3u8")), "{body}");
+        let basic = std::fs::read_to_string(lib.export_file(&a.id, &xo, "", false).unwrap()).unwrap();
+        assert!(!basic.contains("group-title"));
+        let _ = std::fs::remove_dir_all(&xo);
         // a list saved from a text file exports as a file
         let out = tmp("conv-out");
         let f = lib.export_file(&t.id, &out, "", true).unwrap();

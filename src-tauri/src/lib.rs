@@ -167,7 +167,15 @@ async fn playlist_save_m3u(
         let text = text.filter(|t| !t.trim().is_empty());
         let m = match (link, text) {
             (Some(l), _) => lib.save_link(id.as_deref(), &name, &l, epg.as_deref())?,
-            (None, Some(t)) => lib.save_m3u(id.as_deref(), &name, Some(tally_core::library::M3uSource::Text(t)), epg.as_deref())?,
+            (None, Some(t)) => {
+                // a list exported from an Xtream account carries the login in its addresses:
+                // restore the full account (expiry, movies, series) instead of a bare list
+                let login = if id.is_none() { tally_core::source::detect_xtream(&t) } else { None };
+                match login.and_then(|(h, u, p)| lib.save(None, &name, &h, &u, Some(&p)).ok()) {
+                    Some(m) => m,
+                    None => lib.save_m3u(id.as_deref(), &name, Some(tally_core::library::M3uSource::Text(t)), epg.as_deref())?,
+                }
+            }
             (None, None) => lib.save_m3u(id.as_deref(), &name, None, epg.as_deref())?,
         };
         Ok(m.into())

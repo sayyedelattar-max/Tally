@@ -137,3 +137,53 @@ mod tests {
         assert!(read_m3u(std::io::Cursor::new("")).is_err());
     }
 }
+
+/// Look for an Xtream login inside the stream addresses of an M3U list, e.g.
+/// `http://host:8080/live/USER/PASS/123.ts` or `http://host/USER/PASS/123`. All sampled addresses must
+/// agree on the server and the login, otherwise nothing is guessed.
+pub fn detect_xtream(text: &str) -> Option<(String, String, String)> {
+    let mut found: Option<(String, String, String)> = None;
+    let mut seen = 0;
+    for line in text.lines().map(str::trim).filter(|l| l.starts_with("http://") || l.starts_with("https://")) {
+        let u = url::Url::parse(line).ok()?;
+        let segs: Vec<&str> = u.path_segments()?.collect();
+        let (user, pass) = match segs.as_slice() {
+            [kind, user, pass, _] if matches!(*kind, "live" | "movie" | "series") => (*user, *pass),
+            [user, pass, last] if !user.is_empty() && !pass.is_empty() && last.split('.').next().is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())) => (*user, *pass),
+            _ => return None,
+        };
+        let mut host = format!("{}://{}", u.scheme(), u.host_str()?);
+        if let Some(port) = u.port() {
+            host.push_str(&format!(":{port}"));
+        }
+        let cur = (host, percent_decode(user), percent_decode(pass));
+        match &found {
+            None => found = Some(cur),
+            Some(f) if *f == cur => {}
+            Some(_) => return None,
+        }
+        seen += 1;
+        if seen >= 25 {
+            break;
+        }
+    }
+    found
+}
+
+fn percent_decode(s: &str) -> String {
+    url::form_urlencoded::parse(format!("k={}", s.replace('+', "%2B")).as_bytes()).next().map(|(_, v)| v.into_owned()).unwrap_or_else(|| s.to_string())
+}
+
+#[cfg(test)]
+mod detect_tests {
+    use super::detect_xtream;
+
+    #[test]
+    fn finds_a_login_inside_stream_addresses() {
+        let l = "#EXTM3U\n#EXTINF:-1,A\nhttp://h.tv:8080/live/u1/p%40ss/10.m3u8\n#EXTINF:-1,B\nhttp://h.tv:8080/movie/u1/p%40ss/77.mp4\n";
+        assert_eq!(detect_xtream(l), Some(("http://h.tv:8080".into(), "u1".into(), "p@ss".into())));
+        assert_eq!(detect_xtream("#EXTM3U\nhttp://h.tv/u/p/5\n").unwrap().1, "u");
+        assert!(detect_xtream("http://h.tv/live/a/b/1.ts\nhttp://h.tv/live/c/d/2.ts\n").is_none());
+        assert!(detect_xtream("http://s/1.m3u8\nhttp://s/2.m3u8\n").is_none());
+    }
+}

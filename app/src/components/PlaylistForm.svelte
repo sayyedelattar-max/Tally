@@ -46,7 +46,7 @@
       link = '';
       text = '';
       await loadRegistry();
-      toast(`${t('pl.saved')} · ${r.channels} ${t('real.channels')}`);
+      toast(`${mode === 'file' && r.kind === 'xtream' ? t('pl.recognized') : t('pl.saved')} · ${r.channels} ${t('real.channels')}`);
       ondone();
     } catch (err) {
       error = String(err);
