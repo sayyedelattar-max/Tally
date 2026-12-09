@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::error::{Error, Result};
 
 const API: &str = "https://api.opensubtitles.com/api/v1";
-const AGENT: &str = "ElaraIPTV v0.1";
+const AGENT: &str = "SeevoIPTV v0.1";
 
 #[derive(Debug, Default, Clone)]
 pub struct Query {

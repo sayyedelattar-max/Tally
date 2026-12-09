@@ -244,7 +244,9 @@ impl Library {
         let (_, items) = self.read()?;
         let m = items.iter().find(|m| m.id == id).ok_or_else(|| Error::Account("that playlist no longer exists".into()))?;
         if m.kind == "m3u" {
-            return self.reload_m3u(m.clone());
+            let meta = self.reload_m3u(m.clone())?;
+            self.reapply_extra_guides(id);
+            return Ok(meta);
         }
         let meta = self.save(Some(id), &m.name.clone(), &m.host.clone(), &m.user.clone(), None)?;
         // Keep movies and series current too; a provider without them must not fail the refresh.
@@ -253,7 +255,15 @@ impl Library {
             let _ = sync_titles_into(&client, &mut store);
           }
         }
+        self.reapply_extra_guides(id);
         Ok(meta)
+    }
+
+    /// A refresh resets the guide ids that were matched by name; put them back (only when the user added extra guides).
+    fn reapply_extra_guides(&self, id: &str) {
+        if self.read().map(|r| r.0.as_deref() == Some(id)).unwrap_or(false) && !self.guide_sources().is_empty() {
+            let _ = self.sync_extra_guides();
+        }
     }
 
     /// Refresh the active playlist when its last download is older than `max_age_secs`.
@@ -542,10 +552,11 @@ impl Library {
             let Some(link) = self.secrets.get(&format!("{}:epg", m.id)).filter(|l| !l.is_empty()) else { return Ok(0) };
             let t = now();
             let keep = crate::source::read_guide(crate::source::open(&link)?, t - 6 * 3600, t + 48 * 3600)?;
-            return match self.active_store()? {
-                Some(mut store) => store.import_programmes(keep),
-                None => Ok(0),
+            let n = match self.active_store()? {
+                Some(mut store) => store.import_programmes(keep)?,
+                None => 0,
             };
+            return Ok(n + self.sync_extra_guides().map(|r| r.0).unwrap_or(0));
         }
         let (Some(client), Some(mut store)) = (self.client()?, self.active_store()?) else { return Ok(0) };
         let t = now();
@@ -556,7 +567,86 @@ impl Library {
                 keep.push(p);
             }
         })?;
-        store.import_programmes(keep)
+        let n = store.import_programmes(keep)?;
+        drop(store);
+        Ok(n + self.sync_extra_guides().map(|r| r.0).unwrap_or(0))
+    }
+
+    // ---- extra guide sources (optional): any XMLTV link the user adds ------------------------
+
+    const GUIDE_SOURCES: &'static str = "guide-sources";
+
+    /// The extra guide links, newest last. They sit in the credential store because a link can carry a token.
+    pub fn guide_sources(&self) -> Vec<String> {
+        self.secrets.get(Self::GUIDE_SOURCES).unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
+    }
+
+    pub fn add_guide_source(&self, link: &str) -> Result<()> {
+        let link = link.trim();
+        if !(link.starts_with("http://") || link.starts_with("https://")) || link.contains('\n') || link.contains(' ') {
+            return Err(Error::Account("a guide link must start with http:// or https://".into()));
+        }
+        let mut all = self.guide_sources();
+        if !all.iter().any(|l| l == link) {
+            all.push(link.to_string());
+        }
+        self.secrets.set(Self::GUIDE_SOURCES, &all.join("\n"))
+    }
+
+    pub fn remove_guide_source(&self, index: usize) -> Result<()> {
+        let mut all = self.guide_sources();
+        if index < all.len() {
+            all.remove(index);
+        }
+        if all.is_empty() {
+            self.secrets.delete(Self::GUIDE_SOURCES);
+            Ok(())
+        } else {
+            self.secrets.set(Self::GUIDE_SOURCES, &all.join("\n"))
+        }
+    }
+
+    /// Read the extra guides and attach them to the active list. A channel keeps its own guide when it
+    /// has one; channels without are matched to the guide's channels by name. One failing source does not
+    /// stop the others. Returns (programmes added, channels newly matched).
+    pub fn sync_extra_guides(&self) -> Result<(usize, usize)> {
+        let links = self.guide_sources();
+        let Some(mut store) = self.active_store()? else { return Ok((0, 0)) };
+        let t = now();
+        let (from, to) = (t - 6 * 3600, t + 48 * 3600);
+        let (mut added, mut matched) = (0, 0);
+        for link in links {
+            let Ok(rd) = crate::source::open(&link) else { continue };
+            let mut progs: Vec<crate::model::Programme> = Vec::new();
+            let mut names: std::collections::HashMap<String, Vec<String>> = Default::default();
+            let ok = crate::xmltv::parse_xmltv_ex(rd, |p| if p.stop > from && p.start < to { progs.push(p) }, |id, n| { names.insert(id, n); });
+            if ok.is_err() || progs.is_empty() {
+                continue;
+            }
+            let chans = store.channel_keys()?;
+            // channels whose own guide id has nothing behind it are the ones a name match may fill
+            let mut open_rows: Vec<(i64, String)> = Vec::new();
+            for (id, tvg, name) in &chans {
+                if tvg.is_empty() || !store.has_programmes(tvg)? {
+                    open_rows.push((*id, name.clone()));
+                }
+            }
+            let found = crate::guide::match_by_name(&names, &open_rows);
+            let pairs: Vec<(i64, String)> = found.into_iter().collect();
+            store.set_tvg_ids(&pairs)?;
+            matched += pairs.len();
+            // keep programmes only for guide ids that some channel now uses
+            let used: std::collections::HashSet<String> = store.channel_keys()?.into_iter().map(|c| c.1).filter(|t| !t.is_empty()).collect();
+            let mut wanted: std::collections::HashSet<String> = pairs.iter().map(|p| p.1.clone()).collect();
+            for (_, tvg, _) in &chans {
+                if !tvg.is_empty() && open_rows.iter().any(|r| r.0 == chans.iter().find(|c| &c.1 == tvg).map(|c| c.0).unwrap_or(-1)) {
+                    wanted.insert(tvg.clone());
+                }
+            }
+            let keep: Vec<_> = progs.into_iter().filter(|p| used.contains(&p.channel)).collect();
+            added += store.add_programmes(keep, &wanted)?;
+        }
+        Ok((added, matched))
     }
 
     /// The channel database of the active playlist, if there is one.
@@ -725,6 +815,62 @@ mod tests {
         assert_ne!(f, f2);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&out);
+    }
+
+    fn fmt_time(t: i64) -> String {
+        // UTC, XMLTV style
+        let days = t.div_euclid(86400);
+        let rem = t.rem_euclid(86400);
+        let z = days + 719468;
+        let era = z.div_euclid(146097);
+        let doe = z.rem_euclid(146097);
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        let y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = if m <= 2 { y + 1 } else { y };
+        format!("{y:04}{m:02}{d:02}{:02}{:02}{:02} +0000", rem / 3600, rem % 3600 / 60, rem % 60)
+    }
+
+    #[test]
+    fn an_extra_guide_fills_channels_that_have_none() {
+        use std::io::{Read, Write};
+        let xml = format!(
+            "<tv><channel id=\"bein2.qa\"><display-name>beIN SPORTS 2</display-name></channel>\
+             <programme start=\"{a}\" stop=\"{b}\" channel=\"bein2.qa\"><title>Al Ahly vs Zamalek</title></programme></tv>",
+            a = fmt_time(now() - 600),
+            b = fmt_time(now() + 3600)
+        );
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = srv.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..4 {
+                if let Ok((mut s, _)) = srv.accept() {
+                    let mut b = [0u8; 2048];
+                    let _ = s.read(&mut b);
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", xml.len(), xml);
+                }
+            }
+        });
+        let dir = tmp("extra-guide");
+        let lib = Library::new(&dir, Box::new(Mem::default()));
+        let text = "#EXTM3U\n#EXTINF:-1,AR| beIN Sports 2 HD\nhttp://s/1.ts\n#EXTINF:-1,Quiet\nhttp://s/2.ts\n";
+        lib.save_m3u(None, "L", Some(M3uSource::Text(text.into())), None).unwrap();
+        assert!(lib.add_guide_source("not a link").is_err());
+        lib.add_guide_source(&format!("http://127.0.0.1:{port}/g.xml")).unwrap();
+        assert_eq!(lib.guide_sources().len(), 1);
+        let (added, matched) = lib.sync_extra_guides().unwrap();
+        assert_eq!((added, matched), (1, 1));
+        let st = lib.active_store().unwrap().unwrap();
+        let ch = st.channel_keys().unwrap().into_iter().find(|c| c.2.contains("beIN")).unwrap();
+        assert_eq!(ch.1, "bein2.qa");
+        assert_eq!(st.now_next("bein2.qa", now()).unwrap().0.unwrap().title, "Al Ahly vs Zamalek");
+        assert_eq!(crate::smart::coverage(&st, now()).unwrap(), (1, 2));
+        lib.remove_guide_source(0).unwrap();
+        assert!(lib.guide_sources().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

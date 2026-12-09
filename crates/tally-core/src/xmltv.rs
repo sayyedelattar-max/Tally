@@ -16,7 +16,15 @@ enum Field {
     Desc,
 }
 
-pub fn parse_xmltv<R: BufRead>(reader: R, mut sink: impl FnMut(Programme)) -> Result<usize> {
+pub fn parse_xmltv<R: BufRead>(reader: R, sink: impl FnMut(Programme)) -> Result<usize> {
+    parse_xmltv_ex(reader, sink, |_, _| {})
+}
+
+/// Like [`parse_xmltv`], and also reports every `<channel id=…>` with its display names, which is
+/// what lets a guide from another source be matched to channels by name.
+pub fn parse_xmltv_ex<R: BufRead>(reader: R, mut sink: impl FnMut(Programme), mut chan_sink: impl FnMut(String, Vec<String>)) -> Result<usize> {
+    let mut chan: Option<(String, Vec<String>)> = None;
+    let mut in_name = false;
     let mut rd = Reader::from_reader(reader);
     let mut buf = Vec::new();
     let mut count = 0usize;
@@ -32,6 +40,16 @@ pub fn parse_xmltv<R: BufRead>(reader: R, mut sink: impl FnMut(Programme)) -> Re
         match ev {
             Event::Eof => break,
             Event::Start(e) => match e.name().as_ref() {
+                "channel" => {
+                    let id = e.attributes().flatten().find(|a| a.key.as_ref() == "id").map(|a| a.value.to_string()).unwrap_or_default();
+                    chan = Some((id, Vec::new()));
+                }
+                "display-name" if chan.is_some() => {
+                    in_name = true;
+                    if let Some(c) = chan.as_mut() {
+                        c.1.push(String::new());
+                    }
+                }
                 "programme" => {
                     let (mut start, mut stop, mut channel) = (None, None, String::new());
                     for a in e.attributes().flatten() {
@@ -59,7 +77,14 @@ pub fn parse_xmltv<R: BufRead>(reader: R, mut sink: impl FnMut(Programme)) -> Re
                 "desc" if cur.is_some() && !desc_done => field = Field::Desc,
                 _ => {}
             },
-            Event::Text(t) => push_text(&mut cur, field, &t),
+            Event::Text(t) => {
+                if in_name {
+                    if let Some(n) = chan.as_mut().and_then(|c| c.1.last_mut()) {
+                        n.push_str(&t);
+                    }
+                }
+                push_text(&mut cur, field, &t)
+            }
             Event::GeneralRef(r) => {
                 // &amp; &lt; &#1575; etc. arrive as their own events
                 let resolved = match r.resolve_char_ref() {
@@ -74,10 +99,23 @@ pub fn parse_xmltv<R: BufRead>(reader: R, mut sink: impl FnMut(Programme)) -> Re
                     },
                 };
                 if let Some(s) = resolved {
+                    if in_name {
+                        if let Some(n) = chan.as_mut().and_then(|c| c.1.last_mut()) {
+                            n.push_str(&s);
+                        }
+                    }
                     push_text(&mut cur, field, &s);
                 }
             }
             Event::End(e) => match e.name().as_ref() {
+                "display-name" => in_name = false,
+                "channel" => {
+                    if let Some((id, names)) = chan.take() {
+                        if !id.is_empty() {
+                            chan_sink(id, names);
+                        }
+                    }
+                }
                 "title" => {
                     if field == Field::Title {
                         title_done = true;

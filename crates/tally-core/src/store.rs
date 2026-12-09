@@ -640,6 +640,81 @@ impl Store {
         })
     }
 
+    /// Programmes overlapping `[from, to)` whose normalised title contains `needle` as whole words,
+    /// each with the visible channel that carries it.
+    pub fn programmes_mentioning(&self, needle: &str, from: i64, to: i64, limit: usize) -> Result<Vec<(ProgrammeRow, ChannelRow)>> {
+        let esc = needle.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
+        let pat = format!("% {esc} %");
+        let sql = "SELECT p.id, p.channel, p.start, p.stop, p.title, p.descr,
+                          c.id, c.tvg_id, c.name, c.egrp, c.logo, c.url, c.number, c.fav, c.hidden
+                   FROM programmes p JOIN channels c ON c.tvg_id = p.channel AND c.tvg_id <> ''
+                   WHERE c.hidden = 0 AND p.stop > ?1 AND p.start < ?2 AND (' ' || p.title_norm || ' ') LIKE ?3 ESCAPE '\\'
+                   ORDER BY p.start, c.number LIMIT ?4";
+        let mut st = self.conn.prepare_cached(sql)?;
+        let rows = st.query_map(params![from, to, pat, limit as i64], |r| {
+            let p = ProgrammeRow { id: r.get(0)?, channel: r.get(1)?, start: r.get(2)?, stop: r.get(3)?, title: r.get(4)?, desc: r.get(5)? };
+            let c = ChannelRow { id: r.get(6)?, tvg_id: r.get(7)?, name: r.get(8)?, group: r.get(9)?, logo: r.get(10)?, url: r.get(11)?, number: r.get(12)?, fav: r.get(13)?, hidden: r.get(14)? };
+            Ok((p, c))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// (channels that have any programme still to air at `at`, all visible channels).
+    pub fn guide_coverage(&self, at: i64) -> Result<(i64, i64)> {
+        let with: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM channels c WHERE c.hidden = 0 AND c.tvg_id <> ''
+               AND EXISTS (SELECT 1 FROM programmes p WHERE p.channel = c.tvg_id AND p.stop > ?1)",
+            params![at],
+            |r| r.get(0),
+        )?;
+        let total: i64 = self.conn.query_row("SELECT COUNT(*) FROM channels WHERE hidden = 0", [], |r| r.get(0))?;
+        Ok((with, total))
+    }
+
+    /// (row id, tvg id, name) of every visible channel, for matching a guide by name.
+    pub fn channel_keys(&self) -> Result<Vec<(i64, String, String)>> {
+        let mut st = self.conn.prepare_cached("SELECT id, tvg_id, name FROM channels WHERE hidden = 0")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Does any programme exist for this guide id?
+    pub fn has_programmes(&self, tvg_id: &str) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT EXISTS(SELECT 1 FROM programmes WHERE channel = ?1)", params![tvg_id], |r| r.get(0))?)
+    }
+
+    /// Point channels at guide ids (used when a guide matched them by name).
+    pub fn set_tvg_ids(&mut self, pairs: &[(i64, String)]) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut st = tx.prepare("UPDATE channels SET tvg_id = ?2 WHERE id = ?1")?;
+            for (id, tvg) in pairs {
+                st.execute(params![id, tvg])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Add programmes from an extra guide. Guide ids in `replace` lose their old programmes first,
+    /// everything else already stored is kept.
+    pub fn add_programmes(&mut self, items: Vec<Programme>, replace: &std::collections::HashSet<String>) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut del = tx.prepare("DELETE FROM programmes WHERE channel = ?1")?;
+            for c in replace {
+                del.execute(params![c])?;
+            }
+            let mut ins = tx.prepare("INSERT INTO programmes(channel, start, stop, title, title_norm, descr) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")?;
+            for p in &items {
+                ins.execute(params![p.channel, p.start, p.stop, p.title, normalize(&p.title), p.desc])?;
+            }
+        }
+        tx.execute("INSERT INTO programme_fts(programme_fts) VALUES('rebuild')", [])?;
+        tx.commit()?;
+        Ok(items.len())
+    }
+
     /// Everything overlapping `[from, to)` for one channel: one row of the guide grid.
     pub fn guide_window(&self, tvg_id: &str, from: i64, to: i64) -> Result<Vec<ProgrammeRow>> {
         let sql = format!(

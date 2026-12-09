@@ -811,6 +811,106 @@ fn merged_dto(m: tally_core::quality::Merged, selected: i64) -> MergedDto {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct TopicIn {
+    id: String,
+    name: String,
+    aliases: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiringDto {
+    topic: String,
+    topic_name: String,
+    title: String,
+    start: i64,
+    stop: i64,
+    fixture: bool,
+    channel: ChannelDto,
+}
+
+/// Optional: programmes in the guide that name one of the user's teams, from now to `hours` ahead.
+#[tauri::command]
+async fn smart_airing(lib: Lib<'_>, topics: Vec<TopicIn>, hours: i64) -> std::result::Result<Vec<AiringDto>, String> {
+    let lib = lib.inner().clone();
+    blocking(move || {
+        let Some(s) = lib.active_store()? else { return Ok(vec![]) };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let topics: Vec<tally_core::smart::Topic> = topics.into_iter().take(20).map(|t| tally_core::smart::Topic { id: t.id, name: t.name, aliases: t.aliases.into_iter().take(12).collect() }).collect();
+        let found = tally_core::smart::airing(&s, &topics, now, now + hours.clamp(1, 12) * 3600, 12)?;
+        Ok(found.into_iter().map(|a| AiringDto { topic: a.topic, topic_name: a.topic_name, title: a.programme.title, start: a.programme.start, stop: a.programme.stop, fixture: a.fixture, channel: a.channel.into() }).collect())
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct GuideSourceDto {
+    index: usize,
+    /// Only the site name: the link itself may carry a token and never goes to the UI.
+    site: String,
+}
+
+fn site_of(link: &str) -> String {
+    let rest = link.split("://").nth(1).unwrap_or("");
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("");
+    if host.is_empty() { "guide".into() } else { host.to_string() }
+}
+
+#[tauri::command]
+fn guide_sources_list(lib: Lib<'_>) -> Vec<GuideSourceDto> {
+    lib.guide_sources().iter().enumerate().map(|(index, l)| GuideSourceDto { index, site: site_of(l) }).collect()
+}
+
+#[tauri::command]
+fn guide_sources_add(lib: Lib<'_>, link: String) -> std::result::Result<(), String> {
+    lib.add_guide_source(&link).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn guide_sources_remove(lib: Lib<'_>, index: usize) -> std::result::Result<(), String> {
+    lib.remove_guide_source(index).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExtraGuideDto {
+    programmes: usize,
+    matched: usize,
+}
+
+/// Read the extra guide links now and attach them to the active list.
+#[tauri::command]
+async fn guide_extra_sync(lib: Lib<'_>) -> std::result::Result<ExtraGuideDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || {
+        let (programmes, matched) = lib.sync_extra_guides()?;
+        Ok(ExtraGuideDto { programmes, matched })
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverageDto {
+    with_guide: i64,
+    total: i64,
+}
+
+/// How many of the active list's channels have programme data to show.
+#[tauri::command]
+async fn epg_coverage(lib: Lib<'_>) -> std::result::Result<CoverageDto, String> {
+    let lib = lib.inner().clone();
+    blocking(move || {
+        let Some(s) = lib.active_store()? else { return Ok(CoverageDto { with_guide: 0, total: 0 }) };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let (with_guide, total) = tally_core::smart::coverage(&s, now)?;
+        Ok(CoverageDto { with_guide, total })
+    })
+    .await
+}
+
 /// Everything the Home launcher shows, in one call. Never downloads: empty shelves just stay empty.
 #[tauri::command]
 async fn home_data(lib: Lib<'_>, proxy: State<'_, Proxy>) -> std::result::Result<HomeDto, String> {
@@ -979,6 +1079,8 @@ fn core_version() -> &'static str {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(Arc::new(Library::new(dir, Box::new(Keychain))));
@@ -1006,6 +1108,12 @@ pub fn run() {
             guide_sync,
             guide_rows,
             home_data,
+            smart_airing,
+            epg_coverage,
+            guide_sources_list,
+            guide_sources_add,
+            guide_sources_remove,
+            guide_extra_sync,
             playlists_list,
             playlist_save,
             playlist_save_m3u,
@@ -1047,5 +1155,5 @@ pub fn run() {
             core_version
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Elara IPTV");
+        .expect("error while running Seevo IPTV");
 }

@@ -55,6 +55,15 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
+/* Soft glow behind the app in dark mode: static gradients, no blur filter or animation, so it costs nothing at runtime. */
+:root[data-theme='dark'][data-aurora='on'] body {
+  background:
+    radial-gradient(60% 38% at 22% 0%, rgba(92, 80, 200, 0.22), transparent 70%),
+    radial-gradient(55% 34% at 82% 4%, rgba(40, 150, 150, 0.18), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1.4px) 0 0 / 26px 26px,
+    var(--bg);
+  background-attachment: fixed;
+}
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 input, select { font: inherit; color: inherit; }

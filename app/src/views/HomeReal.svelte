@@ -8,6 +8,7 @@
   import { artFor } from '../lib/art';
   import { asRow, bestTag } from '../lib/quality';
   import { view } from '../lib/view.svelte';
+  import SmartStrip from '../components/SmartStrip.svelte';
 
   let data = $state<HomeData | null>(null);
   let info = $state<PlaylistInfo | null>(null);
@@ -161,6 +162,7 @@
 {/snippet}
 
 {#if data}
+  {#if ui.settings.smart}<SmartStrip />{/if}
   {#if data.continueTitles.length}{@render posters(t('hm.continue'), data.continueTitles, null, true)}{/if}
   {#if favs.length}{@render chans(t('hm.favs'), favs, false)}
   {:else}<p class="muted note">{t('hm.noFavs')}</p>{/if}

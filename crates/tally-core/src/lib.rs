@@ -14,6 +14,8 @@ pub mod model;
 pub mod mpv;
 pub mod norm;
 pub mod proxy;
+pub mod guide;
+pub mod smart;
 pub mod source;
 pub mod store;
 pub mod subs;

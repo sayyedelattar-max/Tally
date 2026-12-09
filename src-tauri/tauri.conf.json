@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Elara IPTV",
+  "productName": "Seevo IPTV",
   "version": "0.1.0",
   "identifier": "app.tally.player",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "Elara IPTV",
+        "title": "Seevo IPTV",
         "width": 1360,
         "height": 860,
         "minWidth": 900,
@@ -38,6 +38,18 @@
     "resources": [
       "resources/*",
       "resources/uosc"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUwOTQxOTg2Rjg3NUJDQzMKUldURHZIWDRoaG1VNERDdzJiMFp0SzkzQmJOd2tXeGVuWHE5ZmZsYm9kWnFIVzZWcDVqOGlPOG0K",
+      "endpoints": [
+        "https://github.com/sayyedelattar-max/Tally/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

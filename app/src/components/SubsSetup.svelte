@@ -30,7 +30,7 @@
 
   async function refresh() {
     try {
-      has = await api.subsKeyStatus();
+      has = (await api.subsKeyStatus()) ?? has;
       if (!has.subdl && has.opensubtitles) sel = 'opensubtitles';
       if (compact) open = !(has.opensubtitles || has.subdl);
     } catch {}

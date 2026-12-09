@@ -13,24 +13,30 @@
   import PlaylistsReal from './views/PlaylistsReal.svelte';
   import LiveReal from './views/LiveReal.svelte';
   import TitlesReal from './views/TitlesReal.svelte';
+  import Splash from './components/Splash.svelte';
+  import Welcome from './components/Welcome.svelte';
   import Settings from './views/Settings.svelte';
   import { onMount } from 'svelte';
   import { ui, t, toast, saveSettings, openSearch, loadRegistry } from './lib/store.svelte';
   import { inApp, api } from './lib/backend';
   import { move } from './lib/spatial';
   import { refreshNow, syncInfo } from './lib/refresh.svelte';
+  import { checkUpdate } from './lib/update.svelte';
 
   $effect(() => { saveSettings(); });
 
+  // The launch animation waits for the saved library to load, but never longer than 3.5 seconds.
+  let booted = $state(false);
+
   onMount(() => {
-    loadRegistry().catch(() => {});
-    syncInfo();
+    Promise.race([Promise.allSettled([loadRegistry(), Promise.resolve(syncInfo())]), new Promise((r) => setTimeout(r, 3500))]).then(() => (booted = true));
     // Providers change their lists now and then: re-download when the saved copy is older than the chosen time (Settings, default 6 hours),
     // at start and again every 30 minutes while the app stays open. Failures stay silent.
     const tick = () => { refreshNow(false); };
     const first = setTimeout(tick, 4000);
+    const upd = setTimeout(async () => { if (ui.settings.autoUpdate && (await checkUpdate())) toast(t('upd.toast')); }, 12000);
     const iv = setInterval(tick, 30 * 60 * 1000);
-    return () => { clearTimeout(first); clearInterval(iv); };
+    return () => { clearTimeout(first); clearTimeout(upd); clearInterval(iv); };
   });
 
   const sample = $derived(false);
@@ -40,6 +46,7 @@
     el.lang = ui.lang;
     el.dir = ui.lang === 'ar' ? 'rtl' : 'ltr';
     el.dataset.accent = ui.accent;
+    el.dataset.aurora = ui.settings.aurora ? 'on' : 'off';
     el.dataset.glass = ui.settings.glass === 'off' ? 'off' : 'on';
     try { localStorage.setItem('elara.accent', ui.accent); } catch {}
     const mq = matchMedia('(prefers-color-scheme: light)');
@@ -95,6 +102,8 @@
   </div>
 </div>
 
+{#if !ui.settings.welcomed}<Welcome />{/if}
+<Splash ready={booted} />
 {#if ui.searchOpen}<Search />{/if}
 {#if ui.playing}<Player />{/if}
 {#if ui.rplay}<PlayerHost />{/if}

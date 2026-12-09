@@ -27,7 +27,7 @@
 </script>
 
 <header class="bar-top">
-  <div class="brand"><b>{BRAND.charAt(0) + BRAND.slice(1).toLowerCase()}</b><span>{BRAND_SUFFIX}</span></div>
+  <div class="brand"><b>{BRAND}</b><span>{BRAND_SUFFIX}</span></div>
   <nav aria-label="Main" class="tabs">
     {#each tabs as it}
       <button class="tab" class:on={ui.view === it.view} aria-current={ui.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>{t(it.key)}</button>

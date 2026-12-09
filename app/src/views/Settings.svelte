@@ -1,5 +1,9 @@
 <script lang="ts">
   import SubsSetup from '../components/SubsSetup.svelte';
+  import { upd, checkUpdate, installUpdate } from '../lib/update.svelte';
+  import Legal from '../components/Legal.svelte';
+  import SmartSetup from '../components/SmartSetup.svelte';
+  import GuideSources from '../components/GuideSources.svelte';
   import Icon from '../components/Icon.svelte';
   import SettingRow from '../components/SettingRow.svelte';
   import PlaylistForm from '../components/PlaylistForm.svelte';
@@ -170,6 +174,48 @@
   </section>
 
   <section>
+    <h2 class="display">{t('smart.section')}</h2>
+    <SettingRow label={t('smart.title')} desc={t('smart.desc')}>
+      <div class="seg" role="group" aria-label={t('smart.title')}>
+        <button class:on={!ui.settings.smart} onclick={() => (ui.settings.smart = false)}>{t('common.off')}</button>
+        <button class:on={ui.settings.smart} onclick={() => (ui.settings.smart = true)}>{t('common.on')}</button>
+      </div>
+    </SettingRow>
+    {#if ui.settings.smart}
+      <SettingRow label={t('smart.teams')} desc={t('smart.teamsDesc')}>
+        <SmartSetup />
+      </SettingRow>
+      <SettingRow label={t('gs.title')} desc={t('gs.desc')}>
+        <GuideSources />
+      </SettingRow>
+    {/if}
+  </section>
+
+  {#if inApp}
+  <section>
+    <h2 class="display">{t('upd.section')}</h2>
+    <SettingRow label={t('upd.auto')} desc={t('upd.autoDesc')}>
+      <div class="seg" role="group" aria-label={t('upd.auto')}>
+        <button class:on={!ui.settings.autoUpdate} onclick={() => (ui.settings.autoUpdate = false)}>{t('common.off')}</button>
+        <button class:on={ui.settings.autoUpdate} onclick={() => (ui.settings.autoUpdate = true)}>{t('common.on')}</button>
+      </div>
+    </SettingRow>
+    <SettingRow label={t('upd.check')} desc={upd.state === 'found' ? t('upd.found').replace('{v}', upd.version) : upd.state === 'none' ? t('upd.none') : upd.state === 'error' ? upd.error : ''}>
+      {#if upd.state === 'found'}
+        <button class="btn" onclick={installUpdate}>{t('upd.install')}</button>
+      {:else}
+        <button class="btn" disabled={upd.state === 'checking' || upd.state === 'installing'} onclick={checkUpdate}>{upd.state === 'checking' ? '…' : upd.state === 'installing' ? t('upd.installing') : t('upd.check')}</button>
+      {/if}
+    </SettingRow>
+  </section>
+  {/if}
+
+  <section>
+    <h2 class="display">{t('set.legal')}</h2>
+    <Legal />
+  </section>
+
+  <section>
     <h2 class="display">{t('set.subsOnline')}</h2>
     <SettingRow label={t('set.subsKey')} desc={t('set.subsKeyDesc')}>
       <SubsSetup />
@@ -236,6 +282,12 @@
     <SettingRow label={t('set.theme')} desc={t('set.themeDesc')}>
       <div class="seg" role="group" aria-label={t('set.theme')}>
         {#each ['dark', 'light', 'auto'] as m}<button class:on={ui.settings.theme === m} onclick={() => (ui.settings.theme = m)}>{t('theme.' + m)}</button>{/each}
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.aurora')} desc={t('set.auroraDesc')}>
+      <div class="seg" role="group" aria-label={t('set.aurora')}>
+        <button class:on={!ui.settings.aurora} onclick={() => (ui.settings.aurora = false)}>{t('common.off')}</button>
+        <button class:on={ui.settings.aurora} onclick={() => (ui.settings.aurora = true)}>{t('common.on')}</button>
       </div>
     </SettingRow>
     <SettingRow label={t('set.glass')} desc={t('set.glassDesc')}>
