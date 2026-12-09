@@ -66,7 +66,7 @@ jobs:
           } else { Write-Warning "no LGPL libmpv package found; the installer will use the built-in player only" }
           exit 0
       - name: Build installer
-        run: npm exec --prefix app -- tauri build
+        run: npm exec --prefix app -- tauri build --config src-tauri/tauri.ci.conf.json
       - uses: actions/upload-artifact@v4
         with:
           name: tally-windows
