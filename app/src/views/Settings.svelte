@@ -1,6 +1,7 @@
 <script lang="ts">
   import SubsSetup from '../components/SubsSetup.svelte';
   import { upd, checkUpdate, installUpdate } from '../lib/update.svelte';
+  import Logo from '../components/Logo.svelte';
   import Legal from '../components/Legal.svelte';
   import SmartSetup from '../components/SmartSetup.svelte';
   import GuideSources from '../components/GuideSources.svelte';
@@ -211,6 +212,8 @@
   {/if}
 
   <section>
+    <h2 class="display">{t('set.about')}</h2>
+    <div class="about"><Logo variant="lockup" size={48} label /><p class="muted">{t('set.aboutLine')}</p></div>
     <h2 class="display">{t('set.legal')}</h2>
     <Legal />
   </section>
@@ -364,6 +367,8 @@
     flex-wrap: wrap;
     padding-top: 14px;
   }
+  .about { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin-bottom: 18px; }
+  .about p { margin: 0; font-size: 13px; }
   .swatches {
     display: flex;
     gap: 8px;

@@ -131,6 +131,7 @@ const en: Dict = {
   'legal.terms.h': 'Terms of use', 'legal.terms.b': 'Use the app only with content you have the right to access. You are responsible for the sources you add and for following their terms and the laws that apply to you. The app is provided as is, without warranty, and the authors are not responsible for third-party content or services.',
   'upd.section': 'Updates', 'upd.auto': 'Check for updates', 'upd.autoDesc': 'Asks GitHub for a newer version when the app starts. Nothing is installed until you click Install, and every update is signature-checked.', 'upd.check': 'Check now', 'upd.found': 'Version {v} is ready.', 'upd.none': 'You have the latest version.', 'upd.install': 'Install and restart', 'upd.installing': 'Installing…', 'upd.toast': 'A new version is ready. See Settings.',
   'splash.sync': 'Loading your library…', 'set.aurora': 'Soft glow background', 'set.auroraDesc': 'A faint purple and teal glow behind the app in dark mode. Turn off for a plain dark background.',
+  'set.about': 'About', 'set.aboutLine': 'A player for the TV service you already have. No content included.',
 };
 
 const ar: Dict = {
@@ -264,6 +265,7 @@ const ar: Dict = {
   'legal.terms.h': 'شروط الاستخدام', 'legal.terms.b': 'استخدم التطبيق بس مع محتوى من حقك توصله. إنت المسؤول عن المصادر اللي بتضيفها وعن اتباع شروطها والقوانين اللي بتنطبق عليك. التطبيق متقدّم كما هو من غير ضمان، والمطوّرين مش مسؤولين عن محتوى أو خدمات أطراف تانية.',
   'upd.section': 'التحديثات', 'upd.auto': 'فحص التحديثات', 'upd.autoDesc': 'بيسأل GitHub عن نسخة أحدث وقت تشغيل التطبيق. مفيش حاجة بتتثبّت إلا لما تدوس تثبيت، وكل تحديث بيتم التحقق من توقيعه.', 'upd.check': 'افحص الآن', 'upd.found': 'النسخة {v} جاهزة.', 'upd.none': 'إنت على آخر نسخة.', 'upd.install': 'ثبّت وأعد التشغيل', 'upd.installing': 'جارٍ التثبيت…', 'upd.toast': 'فيه نسخة جديدة جاهزة. شوف الإعدادات.',
   'splash.sync': 'جارٍ تحميل مكتبتك…', 'set.aurora': 'خلفية توهّج هادئة', 'set.auroraDesc': 'توهّج بنفسجي وأخضر مزرق خافت خلف التطبيق في الوضع الداكن. أوقفه لخلفية سوداء سادة.',
+  'set.about': 'عن التطبيق', 'set.aboutLine': 'مشغّل للخدمة التلفزيونية اللي عندك بالفعل. مفيش محتوى مرفق.',
 };
 
 export const dict: Record<'en' | 'ar', Dict> = { en, ar };

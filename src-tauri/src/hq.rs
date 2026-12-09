@@ -400,7 +400,7 @@ fn configure(m: &Mpv, o: &Options) -> Result<()> {
         ("force-window", "yes".into()),
         ("idle", "yes".into()),
         ("keep-open", "no".into()),
-        ("title", "Seevo IPTV".into()),
+        ("title", "TidyPlay IPTV".into()),
         ("fullscreen", if o.fullscreen { "yes" } else { "no" }.into()),
         ("hwdec", "auto-safe".into()),
         ("volume-max", "130".into()),

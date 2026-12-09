@@ -50,7 +50,55 @@ jobs:
           projectPath: .
           tauriScript: npx --prefix app tauri
           tagName: ${{ github.ref_name }}
-          releaseName: 'Seevo IPTV ${{ github.ref_name }}'
+          releaseName: 'TidyPlay IPTV ${{ github.ref_name }}'
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
+
+  # Offline installer for the Microsoft Store: it bundles the WebView2 runtime (the Store does not allow a download step).
+  # Sign it with your code-signing certificate before submitting; the Store requires a signed installer.
+  store-installer:
+    runs-on: windows-latest
+    needs: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build UI
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+      - name: Fetch libmpv (LGPL build) for the high-quality player
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dl = Join-Path $env:RUNNER_TEMP 'mpv'
+          $ex = Join-Path $env:RUNNER_TEMP 'mpvx'
+          New-Item -ItemType Directory -Force $dl, $ex | Out-Null
+          gh release download --repo zhongfly/mpv-winbuild --pattern 'mpv-dev-lgpl-x86_64-2*.7z' --dir $dl --clobber
+          $a = Get-ChildItem $dl -Filter *.7z | Select-Object -First 1
+          if ($a) {
+            7z e $a.FullName "-o$ex" libmpv-2.dll -r -y | Out-Null
+            if (Test-Path "$ex/libmpv-2.dll") { Copy-Item "$ex/libmpv-2.dll" src-tauri/resources/ }
+          }
+          exit 0
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: .
+          tauriScript: npx --prefix app tauri
+          args: --config src-tauri/tauri.store.conf.json --bundles nsis
+          tagName: ${{ github.ref_name }}
+          releaseName: 'TidyPlay IPTV ${{ github.ref_name }}'
+          assetNamePattern: '[name]_[version]_[platform]_[arch]_offline[ext]'
+          uploadUpdaterJson: false

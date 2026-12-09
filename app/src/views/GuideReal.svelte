@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from '../components/Logo.svelte';
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import { ui, t, go } from '../lib/store.svelte';
@@ -123,6 +124,7 @@
 
 {#if !rows.length && !loading && !syncing}
   <div class="empty">
+    <span class="elogo"><Logo size={48} /></span>
     <h3 class="display">{t('gd.emptyTitle')}</h3>
     <p class="muted">{source === 'fav' ? t('gd.emptyFav') : t('gd.empty')}</p>
     {#if source === 'fav'}<button class="btn" onclick={() => pick('all')}>{t('common.all')}</button>{/if}
@@ -276,4 +278,5 @@
     .nrow { grid-template-columns: 56px minmax(0, 1fr); }
     .who, .nxt { display: none; }
   }
+  .elogo { opacity: 0.4; }
 </style>

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Seevo IPTV",
+  "productName": "TidyPlay IPTV",
   "version": "0.1.0",
   "identifier": "app.tally.player",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "Seevo IPTV",
+        "title": "TidyPlay IPTV",
         "width": 1360,
         "height": 860,
         "minWidth": 900,
@@ -39,7 +39,11 @@
       "resources/*",
       "resources/uosc"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "publisher": "Sayed Elattar",
+    "shortDescription": "A clean player for your own IPTV playlists",
+    "longDescription": "TidyPlay IPTV plays the playlists and servers you provide. It includes no channels, movies or subscriptions.",
+    "category": "Video"
   },
   "plugins": {
     "updater": {

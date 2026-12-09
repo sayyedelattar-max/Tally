@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { ui, t, go, openSearch } from '../lib/store.svelte';
-  import { BRAND, BRAND_SUFFIX } from '../lib/brand';
+  import Logo from './Logo.svelte';
   import { inApp } from '../lib/backend';
   import { clock, TODAY } from '../lib/mock';
   import type { View } from '../lib/types';
@@ -27,7 +27,7 @@
 </script>
 
 <header class="bar-top">
-  <div class="brand"><b>{BRAND}</b><span>{BRAND_SUFFIX}</span></div>
+  <button class="brand" onclick={() => go('home')} aria-label="TidyPlay IPTV"><Logo variant="lockup" size={30} /></button>
   <nav aria-label="Main" class="tabs">
     {#each tabs as it}
       <button class="tab" class:on={ui.view === it.view} aria-current={ui.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>{t(it.key)}</button>
@@ -43,9 +43,8 @@
 
 <style>
   .bar-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px 32px; position: relative; z-index: 5; }
-  .brand { display: flex; align-items: baseline; gap: 6px; }
-  .brand b { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-  .brand span { font-size: 11px; font-weight: 600; letter-spacing: 0.14em; color: var(--muted); }
+  .brand { display: flex; align-items: center; justify-self: start; border-radius: 10px; }
+  .brand:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
   .tabs { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); backdrop-filter: blur(20px); }
   .tab { padding: 8px 18px; border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background 0.15s, color 0.15s; }
   .tab:hover { color: var(--text); }

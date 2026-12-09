@@ -1,12 +1,14 @@
 <script lang="ts">
   import { ui, t } from '../lib/store.svelte';
   import Legal from './Legal.svelte';
+  import Logo from './Logo.svelte';
   let more = $state(false);
   const go = () => { ui.settings.welcomed = true; };
 </script>
 
 <div class="scrim" data-overlay role="dialog" aria-modal="true" aria-labelledby="wl-h">
   <div class="card">
+    <Logo variant="lockup" size={44} label />
     <h1 id="wl-h" class="display">{t('wl.title')}</h1>
     <p class="lead">{t('wl.lead')}</p>
     <ul>

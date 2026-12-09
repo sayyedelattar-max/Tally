@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from '../components/Logo.svelte';
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import TitleSheet from '../components/TitleSheet.svelte';
@@ -106,6 +107,7 @@
     {/if}
   {:else if shelves.length === 0}
     <div class="center">
+      <span class="elogo"><Logo size={48} /></span>
       <h2 class="display">{t('vod.empty')}</h2>
       <p class="muted">{t('vod.emptyLead')}</p>
       <button class="btn" onclick={loadShelves}>{t('vod.retry')}</button>
@@ -158,4 +160,5 @@
   .spin { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } .art { transition: none; } }
+  .elogo { opacity: 0.4; }
 </style>

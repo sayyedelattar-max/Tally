@@ -1155,5 +1155,5 @@ pub fn run() {
             core_version
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Seevo IPTV");
+        .expect("error while running TidyPlay IPTV");
 }

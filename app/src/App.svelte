@@ -13,6 +13,7 @@
   import PlaylistsReal from './views/PlaylistsReal.svelte';
   import LiveReal from './views/LiveReal.svelte';
   import TitlesReal from './views/TitlesReal.svelte';
+  import Logo from './components/Logo.svelte';
   import Splash from './components/Splash.svelte';
   import Welcome from './components/Welcome.svelte';
   import Settings from './views/Settings.svelte';
@@ -94,7 +95,7 @@
       {:else if ui.view === 'replay'}
         {#if inApp}
           <!-- catch-up needs a provider that archives programmes; until then say so plainly -->
-          <div class="nodata"><b>{t('replay.noData')}</b><span>{t('replay.noDataHint')}</span></div>
+          <div class="nodata"><span class="nlogo"><Logo size={56} /></span><b>{t('replay.noData')}</b><span>{t('replay.noDataHint')}</span></div>
         {:else}<Replay />{/if}
       {:else if ui.view === 'playlists'}{#if inApp}<PlaylistsReal />{:else}<Playlists />{/if}
       {:else}<Settings />{/if}
@@ -120,5 +121,6 @@
     line-height: 1.5;
   }
   .nodata { min-height: 50vh; display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; color: var(--muted); }
+  .nlogo { opacity: 0.4; }
   .nodata b { font-size: 22px; color: var(--text); font-weight: 650; }
 </style>
