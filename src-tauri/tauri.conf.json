@@ -47,7 +47,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUwOTQxOTg2Rjg3NUJDQzMKUldURHZIWDRoaG1VNERDdzJiMFp0SzkzQmJOd2tXeGVuWHE5ZmZsYm9kWnFIVzZWcDVqOGlPOG0K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEREMDNBOEY4RTkxOTcxQjEKUldTeGNSbnArS2dEM2VMQ2V4UmhWLzMzenNJMTM5MnRkNEVWNkhvUzgxYTJ0MnhzY24zRm5MN1EK",
       "endpoints": [
         "https://github.com/sayyedelattar-max/Tally/releases/latest/download/latest.json"
       ],
