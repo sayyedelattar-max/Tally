@@ -4,7 +4,6 @@
   import Logo from '../components/Logo.svelte';
   import Legal from '../components/Legal.svelte';
   import SmartSetup from '../components/SmartSetup.svelte';
-  import GuideSources from '../components/GuideSources.svelte';
   import Icon from '../components/Icon.svelte';
   import SettingRow from '../components/SettingRow.svelte';
   import PlaylistForm from '../components/PlaylistForm.svelte';
@@ -186,9 +185,6 @@
       <SettingRow label={t('smart.teams')} desc={t('smart.teamsDesc')}>
         <SmartSetup />
       </SettingRow>
-      <SettingRow label={t('gs.title')} desc={t('gs.desc')}>
-        <GuideSources />
-      </SettingRow>
     {/if}
   </section>
 
@@ -291,6 +287,12 @@
       <div class="seg" role="group" aria-label={t('set.aurora')}>
         <button class:on={!ui.settings.aurora} onclick={() => (ui.settings.aurora = false)}>{t('common.off')}</button>
         <button class:on={ui.settings.aurora} onclick={() => (ui.settings.aurora = true)}>{t('common.on')}</button>
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.splashSound')} desc={t('set.splashSoundDesc')}>
+      <div class="seg" role="group" aria-label={t('set.splashSound')}>
+        <button class:on={!ui.settings.splashSound} onclick={() => (ui.settings.splashSound = false)}>{t('common.off')}</button>
+        <button class:on={ui.settings.splashSound} onclick={() => (ui.settings.splashSound = true)}>{t('common.on')}</button>
       </div>
     </SettingRow>
     <SettingRow label={t('set.glass')} desc={t('set.glassDesc')}>

@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { t } from '../lib/store.svelte';
+  import { t, ui } from '../lib/store.svelte';
+  import { playLaunch } from '../lib/sfx';
   import Logo from './Logo.svelte';
   // Launch animation: the TV draws itself, the T builds, the signal arcs pulse, the name rises. It stays until the app is ready
   // (and at least `minMs`), then fades. Reduced-motion users get the final frame.
-  let { ready = false, minMs = 1900, onDone }: { ready?: boolean; minMs?: number; onDone?: () => void } = $props();
+  let { ready = false, minMs = 4200, onDone }: { ready?: boolean; minMs?: number; onDone?: () => void } = $props();
   let minElapsed = $state(false);
+  $effect(() => { if (ui.settings.splashSound) playLaunch(); });
   let fading = $state(false);
   let hidden = $state(false);
   $effect(() => { const id = setTimeout(() => (minElapsed = true), minMs); return () => clearTimeout(id); });

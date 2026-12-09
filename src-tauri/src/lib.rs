@@ -845,53 +845,6 @@ async fn smart_airing(lib: Lib<'_>, topics: Vec<TopicIn>, hours: i64) -> std::re
 }
 
 #[derive(Serialize)]
-struct GuideSourceDto {
-    index: usize,
-    /// Only the site name: the link itself may carry a token and never goes to the UI.
-    site: String,
-}
-
-fn site_of(link: &str) -> String {
-    let rest = link.split("://").nth(1).unwrap_or("");
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or("").split(':').next().unwrap_or("");
-    if host.is_empty() { "guide".into() } else { host.to_string() }
-}
-
-#[tauri::command]
-fn guide_sources_list(lib: Lib<'_>) -> Vec<GuideSourceDto> {
-    lib.guide_sources().iter().enumerate().map(|(index, l)| GuideSourceDto { index, site: site_of(l) }).collect()
-}
-
-#[tauri::command]
-fn guide_sources_add(lib: Lib<'_>, link: String) -> std::result::Result<(), String> {
-    lib.add_guide_source(&link).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn guide_sources_remove(lib: Lib<'_>, index: usize) -> std::result::Result<(), String> {
-    lib.remove_guide_source(index).map_err(|e| e.to_string())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ExtraGuideDto {
-    programmes: usize,
-    matched: usize,
-}
-
-/// Read the extra guide links now and attach them to the active list.
-#[tauri::command]
-async fn guide_extra_sync(lib: Lib<'_>) -> std::result::Result<ExtraGuideDto, String> {
-    let lib = lib.inner().clone();
-    blocking(move || {
-        let (programmes, matched) = lib.sync_extra_guides()?;
-        Ok(ExtraGuideDto { programmes, matched })
-    })
-    .await
-}
-
-#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CoverageDto {
     with_guide: i64,
@@ -1110,10 +1063,6 @@ pub fn run() {
             home_data,
             smart_airing,
             epg_coverage,
-            guide_sources_list,
-            guide_sources_add,
-            guide_sources_remove,
-            guide_extra_sync,
             playlists_list,
             playlist_save,
             playlist_save_m3u,

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { ui, t } from '../lib/store.svelte';
+  import { ui, t, saveSettings } from '../lib/store.svelte';
   import Legal from './Legal.svelte';
   import Logo from './Logo.svelte';
   let more = $state(false);
-  const go = () => { ui.settings.welcomed = true; };
+  const go = () => { ui.settings.welcomed = true; saveSettings(); };
 </script>
 
 <div class="scrim" data-overlay role="dialog" aria-modal="true" aria-labelledby="wl-h">

@@ -16,7 +16,7 @@ TidyPlay IPTV plays the playlists and servers you already have. It does not incl
 
 What you get:
 • Live TV, movies and series from your own sources, organised in one tidy library
-• A programme guide (EPG) from your provider, plus extra XMLTV guide links you add yourself
+• A programme guide (EPG) from your provider
 • Subtitles search from OpenSubtitles and SubDL (free key from the service; the app walks you through it)
 • Convert between an Xtream login and an M3U link, and export your list as an .m3u file
 • A built-in player, plus an optional high-quality player for demanding streams
