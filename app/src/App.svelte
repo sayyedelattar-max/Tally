@@ -47,7 +47,8 @@
     el.lang = ui.lang;
     el.dir = ui.lang === 'ar' ? 'rtl' : 'ltr';
     el.dataset.accent = ui.accent;
-    el.dataset.aurora = ui.settings.aurora ? 'on' : 'off';
+    el.dataset.look = ui.settings.look === 'classic' ? 'classic' : 'cinema';
+    el.dataset.scene = ui.settings.scene || 'cinema';
     el.dataset.glass = ui.settings.glass === 'off' ? 'off' : 'on';
     try { localStorage.setItem('elara.accent', ui.accent); } catch {}
     const mq = matchMedia('(prefers-color-scheme: light)');
@@ -83,6 +84,7 @@
 
 <svelte:window onkeydown={onkey} />
 
+{#if ui.settings.logoBg}<div class="wm" aria-hidden="true"><Logo size={560} /></div>{/if}
 <div class="app">
   <div class="main-col">
     <Rail />

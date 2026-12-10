@@ -55,15 +55,34 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
-/* Soft glow behind the app in dark mode: static gradients, no blur filter or animation, so it costs nothing at runtime. */
-:root[data-theme='dark'][data-aurora='on'] body {
+/* Scenes: the background and surface tones behind the app (dark theme). Static gradients only, no blur filter or animation,
+   so they cost nothing at runtime. --sc1 / --sc2 are the two glows; light theme ignores them. */
+:root[data-theme='dark'] body {
   background:
-    radial-gradient(60% 38% at 22% 0%, rgba(92, 80, 200, 0.22), transparent 70%),
-    radial-gradient(55% 34% at 82% 4%, rgba(40, 150, 150, 0.18), transparent 70%),
-    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1.4px) 0 0 / 26px 26px,
+    radial-gradient(60% 38% at 22% 0%, var(--sc1, transparent), transparent 70%),
+    radial-gradient(55% 34% at 82% 4%, var(--sc2, transparent), transparent 70%),
     var(--bg);
   background-attachment: fixed;
 }
+:root[data-theme='dark'][data-scene='cinema'] { --bg: #050506; --surface: #131315; --surface-2: #1b1b1e; --surface-3: #26262a; --line: #26262a; --line-2: #3a3a40; --sc1: rgba(255, 255, 255, 0.075); --sc2: rgba(120, 130, 160, 0.07); }
+:root[data-theme='dark'][data-scene='graphite'] { --sc1: rgba(92, 80, 200, 0.22); --sc2: rgba(40, 150, 150, 0.18); }
+:root[data-theme='dark'][data-scene='midnight'] { --bg: #070b14; --surface: #0e1422; --surface-2: #141c30; --surface-3: #1d2740; --line: #1f2943; --line-2: #2e3b5c; --sc1: rgba(40, 90, 220, 0.30); --sc2: rgba(30, 170, 210, 0.16); }
+:root[data-theme='dark'][data-scene='dusk'] { --bg: #110a15; --surface: #1a1020; --surface-2: #221729; --surface-3: #2e2037; --line: #2f2038; --line-2: #45304f; --sc1: rgba(190, 70, 160, 0.26); --sc2: rgba(235, 120, 70, 0.16); }
+:root[data-theme='dark'][data-scene='ember'] { --bg: #120c0a; --surface: #1c1310; --surface-2: #251a16; --surface-3: #33241d; --line: #33241d; --line-2: #4b362b; --sc1: rgba(225, 95, 40, 0.24); --sc2: rgba(210, 160, 40, 0.13); }
+:root[data-theme='dark'][data-scene='forest'] { --bg: #08110e; --surface: #0e1a16; --surface-2: #14231e; --surface-3: #1d332b; --line: #1d332b; --line-2: #2b4a3e; --sc1: rgba(40, 165, 100, 0.22); --sc2: rgba(100, 175, 70, 0.13); }
+:root[data-theme='dark'][data-scene='plain'] { --sc1: transparent; --sc2: transparent; }
+/* The logo as a large, faint mark in the corner of every page */
+.wm { position: fixed; inset-inline-end: -60px; bottom: -70px; z-index: 0; color: var(--text); opacity: 0.05; pointer-events: none; }
+.app { position: relative; z-index: 1; }
+
+/* Look "cinema": large rounded artwork, a bright selected tab, and a strong lift on focus (the default).
+   "classic" keeps the original compact look. */
+:root[data-look='cinema'] { --radius: 22px; }
+:root[data-look='cinema'] .card:hover, :root[data-look='cinema'] .card:focus-visible { transform: scale(1.08); }
+:root[data-look='cinema'] .card:hover .frame, :root[data-look='cinema'] .card:focus-visible .frame { box-shadow: 0 34px 60px -18px rgb(0 0 0 / 0.85), 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+:root[data-look='cinema'] .row-head h2 { font-size: 26px; letter-spacing: -0.02em; }
+:root[data-look='cinema'] .btn.primary { background: var(--text); color: var(--bg); }
+:root[data-look='cinema'] .chip.on { background: var(--text); color: var(--bg); }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 input, select { font: inherit; color: inherit; }

@@ -47,6 +47,15 @@
     else list.push(c);
   }
 
+  const scenes = [
+    { id: 'cinema', bg: '#050506', a: 'rgba(255,255,255,.16)', b: 'rgba(120,130,160,.14)' },
+    { id: 'graphite', bg: '#0e0f11', a: 'rgba(92,80,200,.5)', b: 'rgba(40,150,150,.4)' },
+    { id: 'midnight', bg: '#070b14', a: 'rgba(40,90,220,.6)', b: 'rgba(30,170,210,.35)' },
+    { id: 'dusk', bg: '#110a15', a: 'rgba(190,70,160,.55)', b: 'rgba(235,120,70,.35)' },
+    { id: 'ember', bg: '#120c0a', a: 'rgba(225,95,40,.5)', b: 'rgba(210,160,40,.3)' },
+    { id: 'forest', bg: '#08110e', a: 'rgba(40,165,100,.5)', b: 'rgba(100,175,70,.3)' },
+    { id: 'plain', bg: '#0e0f11', a: 'transparent', b: 'transparent' },
+  ];
   const accents: { id: Accent; color: string }[] = [
     { id: 'blue', color: '#0a84ff' },
     { id: 'teal', color: '#2fb59a' },
@@ -283,10 +292,24 @@
         {#each ['dark', 'light', 'auto'] as m}<button class:on={ui.settings.theme === m} onclick={() => (ui.settings.theme = m)}>{t('theme.' + m)}</button>{/each}
       </div>
     </SettingRow>
-    <SettingRow label={t('set.aurora')} desc={t('set.auroraDesc')}>
-      <div class="seg" role="group" aria-label={t('set.aurora')}>
-        <button class:on={!ui.settings.aurora} onclick={() => (ui.settings.aurora = false)}>{t('common.off')}</button>
-        <button class:on={ui.settings.aurora} onclick={() => (ui.settings.aurora = true)}>{t('common.on')}</button>
+    <SettingRow label={t('set.look')} desc={t('set.lookDesc')}>
+      <div class="seg" role="group" aria-label={t('set.look')}>
+        {#each ['cinema', 'classic'] as m}<button class:on={ui.settings.look === m} onclick={() => (ui.settings.look = m)}>{t('look.' + m)}</button>{/each}
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.scene')} desc={t('set.sceneDesc')}>
+      <div class="scenes" role="group" aria-label={t('set.scene')}>
+        {#each scenes as sc}
+          <button class="scene" class:on={ui.settings.scene === sc.id} aria-pressed={ui.settings.scene === sc.id} onclick={() => (ui.settings.scene = sc.id)}>
+            <span class="pv" style="background: radial-gradient(70% 90% at 25% 0%, {sc.a}, transparent 70%), radial-gradient(60% 80% at 85% 10%, {sc.b}, transparent 70%), {sc.bg}"></span>{t('scene.' + sc.id)}
+          </button>
+        {/each}
+      </div>
+    </SettingRow>
+    <SettingRow label={t('set.logoBg')} desc={t('set.logoBgDesc')}>
+      <div class="seg" role="group" aria-label={t('set.logoBg')}>
+        <button class:on={!ui.settings.logoBg} onclick={() => (ui.settings.logoBg = false)}>{t('common.off')}</button>
+        <button class:on={ui.settings.logoBg} onclick={() => (ui.settings.logoBg = true)}>{t('common.on')}</button>
       </div>
     </SettingRow>
     <SettingRow label={t('set.splashSound')} desc={t('set.splashSoundDesc')}>
@@ -371,6 +394,11 @@
   }
   .about { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin-bottom: 18px; }
   .about p { margin: 0; font-size: 13px; }
+  .scenes { display: flex; flex-wrap: wrap; gap: 10px; }
+  .scene { display: grid; gap: 6px; justify-items: center; font-size: 12.5px; color: var(--muted); padding: 4px; border-radius: 14px; }
+  .scene .pv { width: 86px; height: 54px; border-radius: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent); }
+  .scene:hover { color: var(--text); }
+  .scene.on { color: var(--text); font-weight: 600; box-shadow: 0 0 0 2px var(--accent); }
   .swatches {
     display: flex;
     gap: 8px;

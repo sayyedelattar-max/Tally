@@ -29,13 +29,15 @@ export const ui = $state({
   multiFocus: 0,
   detail: null as string | null,
   hidden: { live: [] as string[], movies: [] as string[], series: [] as string[] },
-  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'builtin', theme: 'dark', glass: 'on', preview: 'auto', previewSound: true, refreshHours: 6, quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 90, hqWindow: 'over', parental: false, welcomed: false, aurora: true, splashSound: true, autoUpdate: true, smart: false, smartTeams: [] as string[], smartCustom: [] as { id: string; name: string; aliases: string[] }[], ...savedSettings() },
+  settings: { format: 'ts', hw: true, buffer: 'balanced', engine: 'builtin', theme: 'dark', glass: 'on', preview: 'auto', previewSound: true, refreshHours: 6, quality: 'high', subSize: 'medium', subStyle: 'box', subPos: 90, hqWindow: 'over', parental: false, welcomed: false, look: 'cinema', scene: 'cinema', logoBg: true, splashSound: true, autoUpdate: true, smart: false, smartTeams: [] as string[], smartCustom: [] as { id: string; name: string; aliases: string[] }[], ...savedSettings() },
 
   toast: '',
   activePlaylist: 1,
 });
 
 if ((ui.settings.engine as string) === 'auto') ui.settings.engine = 'builtin';
+// Older builds had an on/off glow: keep the choice of someone who turned it off.
+if ((savedSettings() as { aurora?: boolean }).aurora === false && !(savedSettings() as { scene?: string }).scene) ui.settings.scene = 'plain';
 
 export function t(key: string): string {
   return dict[ui.lang][key] ?? dict.en[key] ?? key;

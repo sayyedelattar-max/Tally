@@ -27,7 +27,7 @@
 </script>
 
 <header class="bar-top">
-  <button class="brand" onclick={() => go('home')} aria-label="TidyPlay IPTV"><Logo variant="lockup" size={30} /></button>
+  <button class="brand" onclick={() => go('home')} aria-label="TidyPlay IPTV"><Logo variant="lockup" size={40} /></button>
   <nav aria-label="Main" class="tabs">
     {#each tabs as it}
       <button class="tab" class:on={ui.view === it.view} aria-current={ui.view === it.view ? 'page' : undefined} onclick={() => go(it.view)}>{t(it.key)}</button>
@@ -49,6 +49,8 @@
   .tab { padding: 8px 18px; border-radius: 999px; font-size: 15px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: background 0.15s, color 0.15s; }
   .tab:hover { color: var(--text); }
   .tab.on { background: color-mix(in srgb, var(--accent) 28%, var(--surface-3)); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+  :global(:root[data-look='cinema']) .tab.on { background: var(--text); color: var(--bg); box-shadow: none; }
+  :global(:root[data-look='cinema']) .tabs { background: color-mix(in srgb, var(--text) 10%, transparent); }
   .tab:focus-visible, .ico:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   .tools { display: flex; align-items: center; gap: 4px; justify-self: end; }
   .clock { font-size: 14px; font-weight: 500; color: var(--muted); margin-inline-end: 10px; font-variant-numeric: tabular-nums; }
