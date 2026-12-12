@@ -71,8 +71,6 @@ body {
 :root[data-theme='dark'][data-scene='ember'] { --bg: #120c0a; --surface: #1c1310; --surface-2: #251a16; --surface-3: #33241d; --line: #33241d; --line-2: #4b362b; --sc1: rgba(225, 95, 40, 0.24); --sc2: rgba(210, 160, 40, 0.13); }
 :root[data-theme='dark'][data-scene='forest'] { --bg: #08110e; --surface: #0e1a16; --surface-2: #14231e; --surface-3: #1d332b; --line: #1d332b; --line-2: #2b4a3e; --sc1: rgba(40, 165, 100, 0.22); --sc2: rgba(100, 175, 70, 0.13); }
 :root[data-theme='dark'][data-scene='plain'] { --sc1: transparent; --sc2: transparent; }
-/* The logo as a large, faint mark in the corner of every page */
-.wm { position: fixed; inset-inline-end: -60px; bottom: -70px; z-index: 0; color: var(--text); opacity: 0.05; pointer-events: none; }
 .app { position: relative; z-index: 1; }
 
 /* Look "cinema": large rounded artwork, a bright selected tab, and a strong lift on focus (the default).

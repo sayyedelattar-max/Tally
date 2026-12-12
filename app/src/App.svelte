@@ -14,6 +14,7 @@
   import LiveReal from './views/LiveReal.svelte';
   import TitlesReal from './views/TitlesReal.svelte';
   import Logo from './components/Logo.svelte';
+  import Watermark from './components/Watermark.svelte';
   import Splash from './components/Splash.svelte';
   import Welcome from './components/Welcome.svelte';
   import Settings from './views/Settings.svelte';
@@ -84,7 +85,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-{#if ui.settings.logoBg}<div class="wm" aria-hidden="true"><Logo size={560} /></div>{/if}
+{#if ui.settings.logoBg}<Watermark />{/if}
 <div class="app">
   <div class="main-col">
     <Rail />

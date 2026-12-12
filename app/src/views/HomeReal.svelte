@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Logo from '../components/Logo.svelte';
   import { onMount } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import TitleSheet from '../components/TitleSheet.svelte';
@@ -64,7 +65,13 @@
   const noTitles = $derived(!!data && data.movieCount + data.seriesCount === 0);
 </script>
 
-<p class="greet">{t('home.greet.' + part)}</p>
+<div class="greet-row">
+  <div>
+    <h1 class="greet display">{t('home.greet.' + part)}</h1>
+    <p class="muted greet-sub">{t('home.lead')}</p>
+  </div>
+  <span class="greet-logo" aria-hidden="true"><Logo size={104} /></span>
+</div>
 
 {#if err}<p class="muted">{err}</p>{/if}
 
@@ -177,7 +184,14 @@
 {#if open}<TitleSheet item={open} onclose={() => (open = null)} />{/if}
 
 <style>
-  .greet { margin: 4px 0 14px; color: var(--muted); font-size: 15px; font-weight: 500; }
+  .greet-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 4px 0 18px; }
+  .greet { margin: 0; font-size: clamp(28px, 3.4vw, 44px); }
+  .greet-sub { margin-top: 6px; font-size: 15px; }
+  .greet-logo { color: var(--text); opacity: 0.92; }
+  .greet-logo :global(.lg-a1), .greet-logo :global(.lg-a2) { animation: gpulse 4.5s ease-in-out infinite; }
+  .greet-logo :global(.lg-a2) { animation-delay: 0.4s; }
+  @keyframes gpulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .greet-logo :global(.lg-a1), .greet-logo :global(.lg-a2) { animation: none; } }
   .hero { display: flex; gap: 40px; align-items: center; min-height: min(46vh, 420px); padding: 40px 48px; border-radius: 28px; box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.6); background: linear-gradient(120deg, var(--bg-c), color-mix(in srgb, var(--bg-c) 40%, var(--surface))); color: var(--ink); overflow: hidden; }
   .hero.empty { background: var(--surface); color: var(--text); flex-direction: column; align-items: flex-start; }
   .hlogo { position: relative; flex: none; width: clamp(110px, 18vw, 200px); aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; display: grid; place-items: center; background: rgb(255 255 255 / 0.12); font-size: 44px; }
